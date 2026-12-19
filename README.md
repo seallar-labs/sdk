@@ -65,4 +65,8 @@ npm pack --dry-run
 
 The tests use an in-memory HTTP transport. They send no requests to Seallar and require no credentials.
 
+## License
+
+The Node.js sandbox SDK is available under the [Apache License 2.0](./LICENSE), starting with version 0.1.1. See [NOTICE](./NOTICE) for attribution. The license applies to this SDK. Access to Seallar's hosted services is separate.
+
 For integration support, contact [contact@seallar.com](mailto:contact@seallar.com).

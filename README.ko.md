@@ -56,4 +56,8 @@ console.log(result.status, result.required_approvals);
 
 `npm test`는 외부 API 호출이나 인증 없이 실행됩니다. 개발 의존성을 `npm ci --ignore-scripts`로 설치하면 `npm run check`로 TypeScript 검사까지 실행할 수 있습니다.
 
+## 라이선스
+
+Node.js 샌드박스 SDK는 0.1.1부터 [Apache License 2.0](./LICENSE)으로 제공합니다. 저작권 표기는 [NOTICE](./NOTICE)에서 확인할 수 있습니다. 이 라이선스는 SDK에 적용됩니다. 씰라 호스팅 서비스의 이용 권한은 별도입니다.
+
 연동 문의는 [contact@seallar.com](mailto:contact@seallar.com)으로 보내 주세요.

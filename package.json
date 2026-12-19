@@ -1,8 +1,8 @@
 {
   "name": "@seallar/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Preview policies, simulate delegated actions and verify sandbox receipts with Seallar in Node.js.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "homepage": "https://seallar.com/docs/agents/",
   "repository": {
     "type": "git",
@@ -23,7 +23,9 @@
   "files": [
     "index.mjs",
     "index.d.mts",
-    "README.ko.md"
+    "README.ko.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "test": "node --test test/client.test.mjs",
