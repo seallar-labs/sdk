@@ -2,7 +2,7 @@
 
 Java 17 이상에서 Kotlin과 Java로 씰라의 테넌트 서명 API를 호출합니다. 첫 지원 업무는 ERC-20 출금 서명입니다. OAuth 토큰 교환과 승인, 서명, 결과 조회는 모두 `https://api.seallar.com`에서 수행하며 게이트웨이가 등록된 호출 자격으로 테넌트를 결정합니다.
 
-현재 공개본은 미리보기입니다. 격리된 시험 결과와 공개 테넌트 검증의 범위는 [인수 기준](docs/pilot-acceptance.md)에 분리해 기록합니다.
+현재 공개본은 미리보기입니다. 격리된 실장비 시험에서 확인한 범위는 [파일럿 검증 안내](docs/pilot-acceptance.md)에서 확인할 수 있습니다.
 
 ## GitHub 소스에서 설치
 
@@ -15,13 +15,40 @@ cd jvm
 
 이 명령으로 SDK와 예제를 시험하고, SDK를 로컬 Maven 저장소에 설치할 수 있습니다. 앱에서는 `com.seallar:seallar-sdk:0.1.0`을 의존성으로 지정합니다. Gradle에서 쓰려면 저장소에 `mavenLocal()`을 추가합니다.
 
-## 연동 흐름
+## PQ mTLS로 연결하기
 
-1. 테넌트 운영자로부터 등록된 OAuth 자격, DPoP 키, 승인자와 검증 공개키를 받습니다.
-2. 요청 ID와 서명할 원본을 보관합니다. 승인 챌린지를 발급하고 등록된 승인자의 서명을 모읍니다.
-3. 승인된 요청을 제출합니다. 제출 후 응답을 받지 못하면 같은 ID로 상태를 조회하고 원래 nonce를 보존합니다.
-4. 완료 결과의 서명을 원본 요청과 등록된 공개키로 검증합니다. 네트워크 제출은 호출 앱이 담당합니다.
+PQ mTLS를 등록한 테넌트에서는 Go 1.27.4 이상으로 [전송 도구](tools/pq-transport/README.md)를 빌드한 뒤 JVM 앱이 실행되는 호스트의 신뢰할 수 있는 경로에 설치합니다. 저장소 루트에서 아래 명령을 실행합니다.
 
-[Java Spring Boot 예제](examples/spring-boot/README.md) · [Kotlin과 Java 호출 코드](README.md#kotlin-and-java) · [Signing API 문서](https://seallar.com/ko/docs/api/)
+```sh
+cd jvm/tools/pq-transport
+go build -trimpath -o /absolute/path/to/seallar-pq-transport .
+```
+
+테넌트 운영자로부터 OAuth 자격과 PQ mTLS 등록 파일을 받습니다. POSIX 호스트에서 등록 디렉터리 권한은 `0700`, 각 일반 파일의 권한은 `0600`으로 설정합니다. `pq-roots.pem`은 승인된 서버 신뢰 루트, `pq-client.pem`은 등록된 클라이언트 인증서 체인, `pq-client-key.pem`은 해당 개인키입니다.
+
+서버와 클라이언트의 말단 인증서 DER를 각각 SHA-256으로 해시한 값이 필요합니다. 온보딩에서 신뢰할 수 있는 별도 경로로 확인한 64자리 소문자 16진수 값을 사용합니다. 결과 서명 검증에는 온보딩에서 받은 자산 서명 공개키를 사용합니다.
+
+전송 도구는 `api.seallar.com`에 직접 연결합니다. TLS 1.3, `X25519MLKEM768` 키 교환, ML-DSA-65 인증서 인증과 두 말단 인증서 지문 검증을 모두 요구합니다. 게이트웨이는 등록된 클라이언트 인증서와 OAuth 자격을 대조합니다.
+
+```kotlin
+import com.seallar.sdk.PqMtlsTransport
+import com.seallar.sdk.SeallarClient
+
+val transport = PqMtlsTransport.create(helper, enrollmentDir, serverLeafSha256, clientLeafSha256)
+val client = SeallarClient.builder().withMtlsTransport(transport).build()
+val token = client.issueToken(clientId, clientSecret, "read")
+val key = client.readKey(token, enrolledKeyId)
+```
+
+`helper`와 `enrollmentDir`은 `java.nio.file.Path`입니다. Java 연동 코드는 [영문 SDK 안내](README.md#connect-with-pq-mtls)에 있습니다. DPoP로 등록한 테넌트에서는 `withDpopProofProvider`를 사용합니다.
+
+## 같은 요청 ID로 결과 복구하기
+
+1. 요청 ID, 키 ID, 서명할 원본 트랜잭션 바이트와 예약한 EVM nonce를 영속 저장소에 기록합니다. 승인 챌린지를 발급하고 등록된 승인자의 서명을 모읍니다.
+2. 제출 시도를 기록하고 승인된 요청을 한 번 제출합니다. 응답을 잃거나 `SubmissionUncertainException`을 받으면 같은 `WithdrawalIntent`로 `status`를 호출합니다.
+3. `status`는 `read` 범위 토큰으로 `GET /v1/signing-requests/{request_id}`를 호출합니다. `RESERVED`, `SUBMITTED`, `UNKNOWN` 또는 일시적인 조회 결과 없음 상태에서는 같은 ID로 조회를 이어갑니다. 결과가 확정될 때까지 원래 nonce를 예약 상태로 두고, 추가 서명 POST와 새 ID 발급을 보류합니다. 미확정 상태가 지속되면 테넌트 운영자에게 원장 대사를 요청합니다.
+4. `COMPLETED`이면 `verifyCompleted`로 원본 거래와 신뢰하는 자산 서명 공개키에 대해 결과를 검증합니다. 브로드캐스트와 확인 추적은 호출 앱이 담당합니다.
+
+[Java Spring Boot 예제](examples/spring-boot/README.md) · [Signing API 문서](https://seallar.com/ko/docs/api/)
 
 SDK와 예제에는 [Apache License 2.0](LICENSE)이 적용됩니다.

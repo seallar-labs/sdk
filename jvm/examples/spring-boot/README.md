@@ -14,11 +14,9 @@ Run this command from the `jvm/` directory. The executable archive is `examples/
 
 ## Prepare an enrolled pilot
 
-Obtain an enrolled signing key, trusted Base64 DER public key, OAuth client, registered DPoP provider and the required approvers from the pilot operator. The production gateway requires a supported registered cryptographic provider. A stock Java 17 TLS client and a generic OAuth token are insufficient. Configure the SDK to use the enrolled DPoP proof implementation for this example.
+Obtain the enrolled signing key ID, trusted Base64 DER signing public key, OAuth client and required approvers from the pilot operator. Select the authentication method registered for that client.
 
-Package the tenant's approved Java implementation of `com.seallar.sdk.DpopProofProvider` as a provider JAR. Register its fully qualified implementation name in `META-INF/services/com.seallar.sdk.DpopProofProvider`. The SDK supplies the exact HTTP method, canonical request URI and access token when the call is token-bound. The provider returns a fresh proof using the enrolled key. Use the operator-approved key storage and cryptographic provider. Store no credential in the example JAR or source tree.
-
-Set these environment variables in a local terminal. Keep the secret file and the per-tenant submission directory private. The file for the pinned public key holds the approved public key from onboarding.
+Set these shared environment variables in a local terminal. Use a private secret file and a per-tenant submission directory on persistent storage. Reuse that directory across invocations so the application can detect an earlier submission attempt.
 
 ```sh
 umask 077
@@ -26,18 +24,39 @@ export SEALLAR_PILOT_CLIENT_ID='your-enrolled-client-id'
 export SEALLAR_PILOT_CLIENT_SECRET_FILE='/path/to/private/client-secret.txt'
 export SEALLAR_PILOT_PINNED_KEY_FILE='/path/to/onboarding/public-key.base64'
 export SEALLAR_PILOT_STATE_DIR='/path/to/private/tenant-withdrawal-state'
-export PILOT_PROVIDER_DIR='/path/to/approved/provider-jars'
 export PILOT_APP=examples/spring-boot/target/seallar-spring-boot-example-0.1.0.jar
 ```
 
-The state directory is for a single tenant on a persistent local filesystem. Reuse it across invocations. Share the same per-request state if you incorporate submission into another application.
+### PQ mTLS
+
+Build the Go transport with Go 1.27.4 or newer. From `jvm/`, run:
+
+```sh
+(cd tools/pq-transport && go build -trimpath -o /absolute/path/to/seallar-pq-transport .)
+```
+
+Put `pq-roots.pem`, `pq-client.pem` and `pq-client-key.pem` in the owner-only enrollment directory. Configure the independently approved SHA-256 fingerprints of the server and client leaf certificates in lowercase hex. The fingerprints hash the leaf DER bytes. See the [SDK enrollment instructions](../../README.md#connect-with-pq-mtls) for file permissions, trust roots and certificate rotation.
+
+```sh
+export SEALLAR_PILOT_AUTH=pq-mtls
+export SEALLAR_PILOT_PQ_HELPER=/absolute/path/to/seallar-pq-transport
+export SEALLAR_PILOT_PQ_ENROLLMENT_DIR=/path/to/private/pq-enrollment
+export SEALLAR_PILOT_PQ_SERVER_LEAF_SHA256='<approved-server-leaf-der-sha256>'
+export SEALLAR_PILOT_PQ_CLIENT_LEAF_SHA256='<enrolled-client-leaf-der-sha256>'
+```
+
+The SDK routes OAuth, approval and signing calls to `https://api.seallar.com` over TLS 1.3 with `X25519MLKEM768` and ML-DSA-65 certificate authentication. Launch the example with `java -jar "$PILOT_APP"` followed by the command.
+
+### DPoP
+
+For a DPoP-enrolled OAuth client, set `SEALLAR_PILOT_AUTH=dpop` or use the default. Package the approved implementation as a provider JAR with its fully qualified class name in `META-INF/services/com.seallar.sdk.DpopProofProvider`. Point `PILOT_PROVIDER_DIR` at the approved JAR directory. Launch DPoP commands with `java -Dloader.path="$PILOT_PROVIDER_DIR" -jar "$PILOT_APP"`.
 
 ## Review, approve and submit
 
 Prepare the Base64-encoded unsigned EIP-1559 ERC-20 transaction in `original.base64`. Use a request ID assigned once to the approved operation, the same key ID and the same unsigned transaction bytes throughout. The SDK obtains a client-bound token during each command.
 
 ```sh
-java -Dloader.path="$PILOT_PROVIDER_DIR" -jar "$PILOT_APP" \
+java -jar "$PILOT_APP" \
   challenge withdrawal-001 enrolled-key original.base64
 ```
 
@@ -55,19 +74,21 @@ Share the challenge via the tenant's trusted approval channel. Each enrolled rev
 Submit within the challenge window. The client verifies that the registered key descriptor matches the trusted local public key.
 
 ```sh
-java -Dloader.path="$PILOT_PROVIDER_DIR" -jar "$PILOT_APP" \
+java -jar "$PILOT_APP" \
   submit withdrawal-001 enrolled-key original.base64 approval.json
 ```
 
-The example records the first submission attempt per request ID before sending its only signing POST. If the response is lost, it looks up that request once. If the status remains unresolved, keep the original request ID, unsigned transaction and EVM nonce reserved. Reconcile with the status command.
+## Recover a lost signing response
+
+The example records the first attempt in its submission journal before sending the signing POST. If the response is lost, it looks up that request once with a `read` token. If the result stays unresolved, keep the original request ID, key ID, unsigned transaction bytes and EVM nonce reserved. Reuse the same state directory and run `status` with those original values.
 
 ```sh
-java -Dloader.path="$PILOT_PROVIDER_DIR" -jar "$PILOT_APP" \
+java -jar "$PILOT_APP" \
   status withdrawal-001 enrolled-key original.base64
 ```
 
-The status command requests read scope. `RESERVED`, `SUBMITTED` and `UNKNOWN` indicate that reconciliation is still in progress. A missing result immediately after a timeout does not establish that dispatch failed. Keep the attempt record and reconcile through the tenant operator before taking another signing action.
+`status` sends `GET /v1/signing-requests/{request_id}`. For `RESERVED`, `SUBMITTED`, `UNKNOWN`, or a temporarily missing result, repeat only the status lookup and retain the attempt record. Keep the nonce reserved and avoid a second signing POST or a new request ID while the outcome is uncertain. If the result stays unresolved, ask the tenant operator to reconcile it against its ledger.
 
-On `COMPLETED`, the example verifies the recorded result against the original transaction and onboarding public key. It prints the verification status and transaction hash. Exit code `0` indicates a created challenge or verified result, `3` calls for reconciliation, `1` indicates an operation or verification error, and `2` indicates invalid arguments.
+On `COMPLETED`, the example verifies the recorded result against the original transaction and onboarding signing public key. It prints the verification status and transaction hash. Exit code `0` indicates a created challenge or verified result, `3` calls for reconciliation, `1` indicates an operation or verification error, and `2` indicates invalid arguments.
 
 [Seallar tenant Signing API](https://seallar.com/docs/api/)
