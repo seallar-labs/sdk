@@ -16,12 +16,13 @@ import java.time.Duration
 import java.util.Base64
 
 /**
- * Client for the production ERC-20 signing contract at https://api.seallar.com.
+ * Client for the enrolled ERC-20 signing contract at https://api.seallar.com.
  * A client submits each write once. The application owns durable request IDs and nonce reservations.
  */
 class SeallarClient private constructor(
     private val transport: Transport,
     private val proofProvider: DpopProofProvider?,
+    private val environment: SigningEnvironment,
     private val timeout: Duration,
     private val clock: Clock,
 ) {
@@ -38,7 +39,7 @@ class SeallarClient private constructor(
                 .build(),
         ).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 
-        /** Configures the production host and one registered authentication binding. */
+        /** Configures the canonical host and one registered authentication binding. */
         @JvmStatic fun builder(): Builder = Builder()
     }
 
@@ -47,6 +48,7 @@ class SeallarClient private constructor(
         private var transport: Transport? = null
         private var proofs: DpopProofProvider? = null
         private var mtls = false
+        private var environment = SigningEnvironment.PRODUCTION
         private var timeout = Duration.ofSeconds(15)
         private var clock = Clock.systemUTC()
 
@@ -69,6 +71,12 @@ class SeallarClient private constructor(
             mtls = true
         }
 
+        /** Use the PQ mTLS transport enrolled for an isolated signing sandbox. */
+        fun withSandboxMtlsTransport(http: PqMtlsTransport): Builder = apply {
+            withMtlsTransport(http)
+            environment = SigningEnvironment.SANDBOX
+        }
+
         /** Deadline for one request, including response receipt. */
         fun requestTimeout(value: Duration): Builder = apply {
             require(value >= Duration.ofMillis(1) && value <= Duration.ofMinutes(5)) { "Request timeout out of range" }
@@ -83,7 +91,7 @@ class SeallarClient private constructor(
                 HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
                     .connectTimeout(minOf(Duration.ofSeconds(10), timeout)).build(),
             )
-            return SeallarClient(http, proofs, timeout, clock)
+            return SeallarClient(http, proofs, environment, timeout, clock)
         }
     }
 
@@ -116,7 +124,7 @@ class SeallarClient private constructor(
             throw protocolError("unexpected_token_scopes")
         }
         checkResponse(requested == granted, "unexpected_token_scopes")
-        return OAuthToken(token, tokenType, clock.instant().plusSeconds(lifetime), granted)
+        return OAuthToken(token, tokenType, clock.instant().plusSeconds(lifetime), granted, environment)
     }
 
     /** Fetch an enrolled key descriptor. The caller pins its invitation key separately. */
@@ -189,7 +197,10 @@ class SeallarClient private constructor(
         intent: WithdrawalIntent,
         result: SigningResult,
         trustedPublicKeyDerBase64: String,
-    ): VerifiedWithdrawal = verifyWithdrawal(intent, result, trustedPublicKeyDerBase64)
+    ): VerifiedWithdrawal {
+        checkResponse(result.environment == environment, "environment_mismatch")
+        return verifyWithdrawal(intent, result, trustedPublicKeyDerBase64)
+    }
 
     private fun call(
         token: OAuthToken, method: String, path: String, scope: String, payload: Map<String, Any>? = null,
@@ -199,6 +210,7 @@ class SeallarClient private constructor(
         token: OAuthToken, method: String, path: String, scope: String, payload: Map<String, Any>?,
     ): TransportRequest {
         require(scope in token.scopes && clock.instant().isBefore(token.expiresAt)) { "Valid $scope access token required" }
+        require(token.environment == environment) { "Access token environment does not match" }
         val binding = if (proofProvider == null) "Bearer" else "DPoP"
         require(token.tokenType == binding) { "Access token authentication binding does not match" }
         val uri = URI.create(ORIGIN + path)
@@ -212,7 +224,7 @@ class SeallarClient private constructor(
         method: String, uri: URI, auth: Map<String, String>, body: ByteArray, contentType: String?,
     ): TransportRequest {
         val headers = linkedMapOf(
-            "X-Seallar-Environment" to "production",
+            "X-Seallar-Environment" to environment.headerValue,
             "Accept" to "application/json, application/problem+json",
         )
         headers.putAll(auth)
@@ -230,7 +242,7 @@ class SeallarClient private constructor(
             throw protocolError("interrupted")
         }
         checkResponse(response.uri == request.uri && response.statusCode in 100..599, "unexpected_response_target")
-        checkResponse(response.headerValues("X-Seallar-Environment") == listOf("production"), "environment_mismatch")
+        checkResponse(response.headerValues("X-Seallar-Environment") == listOf(environment.headerValue), "environment_mismatch")
         val bytes = response.body
         checkResponse(bytes.size <= RESPONSE_LIMIT, "response_too_large")
         val json = try {
@@ -276,7 +288,7 @@ class SeallarClient private constructor(
         } else {
             null
         }
-        return SigningResult(intent.requestId, intent.keyId, status, receipt)
+        return SigningResult(intent.requestId, intent.keyId, status, receipt, environment)
     }
 
     private fun proof(provider: DpopProofProvider, method: String, uri: URI, access: String?): String {

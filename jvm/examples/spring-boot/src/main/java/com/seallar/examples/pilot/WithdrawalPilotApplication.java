@@ -59,7 +59,12 @@ public class WithdrawalPilotApplication {
             var intent = WithdrawalIntent.of(args[1], args[2], PilotFiles.readText(Path.of(args[3]), 16_384));
             String trustedKey = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_PINNED_KEY_FILE"), 1_024);
             var approved = command.equals("submit") ? PilotFiles.readApproval(intent, Path.of(args[4])) : null;
-            var client = configureClient(env);
+            boolean sandbox = switch (env.getProperty("SEALLAR_PILOT_ENVIRONMENT", "production")) {
+                case "production" -> false;
+                case "sandbox" -> true;
+                default -> throw new IllegalArgumentException("Unsupported signing environment");
+            };
+            var client = configureClient(env, sandbox);
             String clientId = required(env, "SEALLAR_PILOT_CLIENT_ID");
             String clientSecret = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_CLIENT_SECRET_FILE"), 1_024);
 
@@ -79,7 +84,8 @@ public class WithdrawalPilotApplication {
                 System.err.println("The approval has expired. If submission was attempted, reconcile the original request ID with status.");
                 return 1;
             }
-            var journal = new SubmissionJournal(fileSetting(env, "SEALLAR_PILOT_STATE_DIR"));
+            Path stateDir = fileSetting(env, "SEALLAR_PILOT_STATE_DIR");
+            var journal = new SubmissionJournal(sandbox ? stateDir.resolve("sandbox") : stateDir);
             if (!journal.recordFirstAttempt(intent.getRequestId())) {
                 System.err.println("Submission already attempted. Run status with the original request ID.");
                 return 3;
@@ -106,15 +112,21 @@ public class WithdrawalPilotApplication {
         return 1;
     }
 
-    private static SeallarClient configureClient(Environment env) {
+    private static SeallarClient configureClient(Environment env, boolean sandbox) {
         String auth = env.getProperty("SEALLAR_PILOT_AUTH", "dpop");
+        if (sandbox && !auth.equals("pq-mtls")) {
+            throw new IllegalArgumentException("Sandbox signing requires PQ mTLS");
+        }
         return switch (auth) {
             case "dpop" -> SeallarClient.builder().withDpopProofProvider(loadProofProvider()).build();
-            case "pq-mtls" -> SeallarClient.builder().withMtlsTransport(PqMtlsTransport.create(
-                    fileSetting(env, "SEALLAR_PILOT_PQ_HELPER"),
-                    fileSetting(env, "SEALLAR_PILOT_PQ_ENROLLMENT_DIR"),
-                    required(env, "SEALLAR_PILOT_PQ_SERVER_LEAF_SHA256"),
-                    required(env, "SEALLAR_PILOT_PQ_CLIENT_LEAF_SHA256"))).build();
+            case "pq-mtls" -> {
+                var transport = PqMtlsTransport.create(fileSetting(env, "SEALLAR_PILOT_PQ_HELPER"),
+                        fileSetting(env, "SEALLAR_PILOT_PQ_ENROLLMENT_DIR"),
+                        required(env, "SEALLAR_PILOT_PQ_SERVER_LEAF_SHA256"),
+                        required(env, "SEALLAR_PILOT_PQ_CLIENT_LEAF_SHA256"));
+                var builder = SeallarClient.builder();
+                yield (sandbox ? builder.withSandboxMtlsTransport(transport) : builder.withMtlsTransport(transport)).build();
+            }
             default -> throw new IllegalArgumentException("Unsupported authentication binding");
         };
     }

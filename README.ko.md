@@ -5,7 +5,7 @@
 | SDK | 용도 |
 | --- | --- |
 | Node.js (`@seallar/sdk`) | 공개 시뮬레이터용 Node.js SDK입니다. |
-| [Kotlin/JVM](https://github.com/seallar-labs/sdk/blob/main/jvm/README.ko.md) | `api.seallar.com`에 PQ mTLS로 연결하는 Kotlin·Java 클라이언트와 Spring Boot 예제를 제공합니다. ERC-20 참조 흐름은 격리된 SBX01 실장비 테넌트에서 검증했습니다. |
+| [Kotlin/JVM](./jvm/README.ko.md) | `api.seallar.com`에 PQ mTLS로 연결하는 Kotlin·Java 클라이언트와 Spring Boot 예제를 제공합니다. [등록된 샌드박스에서 서명](./jvm/README.ko.md#등록된-샌드박스에서-서명하기)할 수 있습니다. ERC-20 참조 흐름은 격리된 SBX01 실장비 테넌트에서 검증했습니다. |
 
 ## Node.js 샌드박스 SDK
 

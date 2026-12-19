@@ -49,12 +49,17 @@ class ApprovedWithdrawal private constructor(
     }
 }
 
-/** A short-lived access token issued for the configured authentication method. */
-class OAuthToken internal constructor(
+internal enum class SigningEnvironment(val headerValue: String) {
+    PRODUCTION("production"), SANDBOX("sandbox"),
+}
+
+/** A short-lived access token for the registered authentication method and signing environment. */
+class OAuthToken @JvmOverloads internal constructor(
     internal val accessToken: String,
     val tokenType: String,
     val expiresAt: Instant,
     scopes: Set<String>,
+    internal val environment: SigningEnvironment = SigningEnvironment.PRODUCTION,
 ) {
     val scopes: Set<String> = Collections.unmodifiableSet(LinkedHashSet(scopes))
 }
@@ -80,11 +85,12 @@ class ApprovalChallenge internal constructor(
 enum class SigningStatus { RESERVED, SUBMITTED, UNKNOWN, FAILED, COMPLETED }
 
 /** Result as reported by the API. Verify a completed result before forwarding it. */
-class SigningResult internal constructor(
+class SigningResult @JvmOverloads internal constructor(
     val requestId: String,
     val keyId: String,
     val status: SigningStatus,
     internal val receipt: ReceiptData?,
+    internal val environment: SigningEnvironment = SigningEnvironment.PRODUCTION,
 )
 
 internal class ReceiptData(

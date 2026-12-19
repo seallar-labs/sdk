@@ -193,8 +193,8 @@ func request(input wireRequest) (*http.Request, error) {
 		}
 		req.Header.Set(header, value)
 	}
-	if req.Header.Get(environmentHeader) != "production" {
-		return nil, errors.New("expected the production signing environment")
+	if env := req.Header.Get(environmentHeader); env != "production" && env != "sandbox" {
+		return nil, errors.New("expected a registered signing environment")
 	}
 	return req, nil
 }
@@ -236,6 +236,9 @@ func exchange(dir, address string, serverPin, clientPin [sha256.Size]byte, input
 	}
 	if res.Proto != "HTTP/1.1" || res.StatusCode < 200 || (res.StatusCode >= 300 && res.StatusCode < 400) || res.StatusCode > 599 {
 		return result, errors.New("unexpected gateway response status or protocol")
+	}
+	if values := res.Header.Values(environmentHeader); len(values) != 1 || values[0] != req.Header.Get(environmentHeader) {
+		return result, errors.New("gateway response environment does not match")
 	}
 	limited.N += responseWireLimit - responseHeaderLimit + 1
 	body, err := io.ReadAll(io.LimitReader(res.Body, responseBodyLimit+1))

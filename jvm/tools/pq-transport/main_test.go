@@ -32,9 +32,11 @@ func TestSigningRoutes(t *testing.T) {
 		{"POST", "/v1/signing-requests"},
 		{"GET", "/v1/signing-requests/client-request"},
 	} {
-		req, err := request(wireRequest{Method: example.method, Path: example.path, Headers: map[string]string{environmentHeader: "production"}})
-		if err != nil || req.URL.String() != origin+example.path || !req.Close {
-			t.Errorf("did not build direct production request %s %s: %v", example.method, example.path, err)
+		for _, environment := range []string{"production", "sandbox"} {
+			req, err := request(wireRequest{Method: example.method, Path: example.path, Headers: map[string]string{environmentHeader: environment}})
+			if err != nil || req.URL.String() != origin+example.path || !req.Close || req.Header.Get(environmentHeader) != environment {
+				t.Errorf("did not build direct %s request %s %s: %v", environment, example.method, example.path, err)
+			}
 		}
 	}
 	for _, example := range []wireRequest{
@@ -51,7 +53,10 @@ func TestSigningRoutes(t *testing.T) {
 		}
 	}
 	for _, headers := range []map[string]string{
-		{environmentHeader: "sandbox"},
+		{},
+		{environmentHeader: "Sandbox"},
+		{environmentHeader: "sandbox, production"},
+		{environmentHeader: "sandbox", "x-seallar-environment": "production"},
 		{environmentHeader: "production", "Host": "elsewhere.example"},
 		{environmentHeader: "production", "Authorization": "first", "authorization": "second"},
 		{environmentHeader: "production", "Authorization": "token\r\nInjected: value"},
@@ -205,20 +210,25 @@ func TestPQMTLSRoundTrip(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		mutate    func(*tls.Config, *[sha256.Size]byte)
+		env       string
 		response  string
 		transport bool
 		http      bool
 	}{
-		{"exact PQ mTLS", func(*tls.Config, *[sha256.Size]byte) {}, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Seallar-Environment: production\r\nConnection: close\r\n\r\n{}", true, true},
-		{"classical group", func(c *tls.Config, _ *[sha256.Size]byte) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, "", false, false},
+		{"exact PQ mTLS", func(*tls.Config, *[sha256.Size]byte) {}, "production", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Seallar-Environment: production\r\nConnection: close\r\n\r\n{}", true, true},
+		{"sandbox PQ mTLS", func(*tls.Config, *[sha256.Size]byte) {}, "sandbox", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Seallar-Environment: sandbox\r\nConnection: close\r\n\r\n{}", true, true},
+		{"sandbox response mismatch", func(*tls.Config, *[sha256.Size]byte) {}, "sandbox", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Seallar-Environment: production\r\nConnection: close\r\n\r\n{}", true, false},
+		{"sandbox response missing environment", func(*tls.Config, *[sha256.Size]byte) {}, "sandbox", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", true, false},
+		{"sandbox response duplicate environment", func(*tls.Config, *[sha256.Size]byte) {}, "sandbox", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nX-Seallar-Environment: sandbox\r\nX-Seallar-Environment: sandbox\r\n\r\n", true, false},
+		{"classical group", func(c *tls.Config, _ *[sha256.Size]byte) { c.CurvePreferences = []tls.CurveID{tls.X25519} }, "production", "", false, false},
 		{"TLS 1.2", func(c *tls.Config, _ *[sha256.Size]byte) {
 			c.MinVersion, c.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
-		}, "", false, false},
-		{"no client certificate", func(c *tls.Config, _ *[sha256.Size]byte) { c.ClientAuth = tls.NoClientCert }, "", false, false},
-		{"misbound leaf pin", func(_ *tls.Config, pin *[sha256.Size]byte) { pin[0] ^= 1 }, "", false, false},
-		{"redirect", func(*tls.Config, *[sha256.Size]byte) {}, "HTTP/1.1 302 Found\r\nLocation: https://localhost/\r\nContent-Length: 0\r\n\r\n", true, false},
-		{"oversized header", func(*tls.Config, *[sha256.Size]byte) {}, "HTTP/1.1 200 OK\r\nX-Overlong: " + strings.Repeat("z", responseHeaderLimit) + "\r\nContent-Length: 0\r\n\r\n", true, false},
-		{"oversized body", func(*tls.Config, *[sha256.Size]byte) {}, fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", responseBodyLimit+1, strings.Repeat("z", responseBodyLimit+1)), true, false},
+		}, "production", "", false, false},
+		{"no client certificate", func(c *tls.Config, _ *[sha256.Size]byte) { c.ClientAuth = tls.NoClientCert }, "production", "", false, false},
+		{"misbound leaf pin", func(_ *tls.Config, pin *[sha256.Size]byte) { pin[0] ^= 1 }, "production", "", false, false},
+		{"redirect", func(*tls.Config, *[sha256.Size]byte) {}, "production", "HTTP/1.1 302 Found\r\nLocation: https://localhost/\r\nContent-Length: 0\r\n\r\n", true, false},
+		{"oversized header", func(*tls.Config, *[sha256.Size]byte) {}, "production", "HTTP/1.1 200 OK\r\nX-Overlong: " + strings.Repeat("z", responseHeaderLimit) + "\r\nContent-Length: 0\r\n\r\n", true, false},
+		{"oversized body", func(*tls.Config, *[sha256.Size]byte) {}, "production", fmt.Sprintf("HTTP/1.1 200 OK\r\nX-Seallar-Environment: production\r\nContent-Length: %d\r\n\r\n%s", responseBodyLimit+1, strings.Repeat("z", responseBodyLimit+1)), true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := config.Clone()
@@ -242,14 +252,14 @@ func TestPQMTLSRoundTrip(t *testing.T) {
 				}
 				seenHTTP <- true
 				req, err := http.ReadRequest(reader)
-				if err != nil || req.Host != hostname || req.URL.Path != "/v1/signing-requests/reviewed-id" {
+				if err != nil || req.Host != hostname || req.URL.Path != "/v1/signing-requests/reviewed-id" || req.Header.Get(environmentHeader) != test.env {
 					t.Error("missing canonical HTTP request on the accepted connection")
 					return
 				}
 				io.WriteString(peer, test.response)
 			}()
 			result, err := exchange(dir, listener.Addr().String(), pin, clientPin, wireRequest{
-				Method: "GET", Path: "/v1/signing-requests/reviewed-id", Headers: map[string]string{environmentHeader: "production"},
+				Method: "GET", Path: "/v1/signing-requests/reviewed-id", Headers: map[string]string{environmentHeader: test.env},
 			})
 			if observed := <-seenHTTP; observed != test.transport {
 				t.Errorf("expected HTTP forwarded=%t, got %t", test.transport, observed)
