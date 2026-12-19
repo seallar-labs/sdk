@@ -42,10 +42,21 @@ val key = client.readKey(token, enrolledKeyId)
 
 `helper`와 `enrollmentDir`은 `java.nio.file.Path`입니다. Java 연동 코드는 [영문 SDK 안내](README.md#connect-with-pq-mtls)에 있습니다. DPoP로 등록한 테넌트에서는 `withDpopProofProvider`를 사용합니다.
 
+### 등록된 샌드박스에서 서명하기
+
+샌드박스 서명 테넌트를 개통한 뒤 해당 환경에 등록된 PQ mTLS 인증서, OAuth 클라이언트, 서명 키와 승인 정책을 사용합니다. Kotlin과 Java에서 `withSandboxMtlsTransport(sandboxTransport)`로 샌드박스를 선택합니다. 기존 `withMtlsTransport(transport)`와 DPoP 설정은 운영 환경을 사용합니다. 샌드박스 클라이언트는 모든 요청에 `X-Seallar-Environment: sandbox`를 보내고, 응답의 같은 헤더 값과 해당 환경에서 발급한 토큰을 확인합니다.
+
+```kotlin
+val sandboxTransport = PqMtlsTransport.create(helper, sandboxEnrollmentDir, sandboxServerLeafSha256, sandboxClientLeafSha256)
+val sandboxClient = SeallarClient.builder().withSandboxMtlsTransport(sandboxTransport).build()
+val sandboxToken = sandboxClient.issueToken(sandboxClientId, sandboxClientSecret, "read")
+val sandboxKey = sandboxClient.readKey(sandboxToken, enrolledSandboxKeyId)
+```
+
 ## 같은 요청 ID로 결과 복구하기
 
 1. 요청 ID, 키 ID, 서명할 원본 트랜잭션 바이트와 예약한 EVM nonce를 영속 저장소에 기록합니다. 승인 챌린지를 발급하고 등록된 승인자의 서명을 모읍니다.
-2. 제출 시도를 기록하고 승인된 요청을 한 번 제출합니다. 응답을 잃거나 `SubmissionUncertainException`을 받으면 같은 `WithdrawalIntent`로 `status`를 호출합니다.
+2. 제출 시도를 기록하고 승인된 요청을 한 번 제출합니다. 응답을 잃거나 `SubmissionUncertainException`을 받으면 같은 환경에서 같은 `WithdrawalIntent`로 `status`를 호출합니다.
 3. `status`는 `read` 범위 토큰으로 `GET /v1/signing-requests/{request_id}`를 호출합니다. `RESERVED`, `SUBMITTED`, `UNKNOWN` 또는 일시적인 조회 결과 없음 상태에서는 같은 ID로 조회를 이어갑니다. 결과가 확정될 때까지 원래 nonce를 예약 상태로 두고, 추가 서명 POST와 새 ID 발급을 보류합니다. 미확정 상태가 지속되면 테넌트 운영자에게 원장 대사를 요청합니다.
 4. `COMPLETED`이면 `verifyCompleted`로 원본 거래와 신뢰하는 자산 서명 공개키에 대해 결과를 검증합니다. 브로드캐스트와 확인 추적은 호출 앱이 담당합니다.
 

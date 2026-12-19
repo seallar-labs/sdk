@@ -47,6 +47,10 @@ export SEALLAR_PILOT_PQ_CLIENT_LEAF_SHA256='<enrolled-client-leaf-der-sha256>'
 
 The SDK routes OAuth, approval and signing calls to `https://api.seallar.com` over TLS 1.3 with `X25519MLKEM768` and ML-DSA-65 certificate authentication. Launch the example with `java -jar "$PILOT_APP"` followed by the command.
 
+### Activate sandbox signing in the example
+
+For an activated sandbox signing tenant, configure its own certificate, OAuth client, signing key and approvals. Select `SEALLAR_PILOT_ENVIRONMENT=sandbox` together with `SEALLAR_PILOT_AUTH=pq-mtls`. Sandbox submissions use the `sandbox` subdirectory of `SEALLAR_PILOT_STATE_DIR` for attempt markers. Run `status` with the environment and request ID used for the original submission. The default `SEALLAR_PILOT_ENVIRONMENT=production` uses the existing state directory directly.
+
 ### DPoP
 
 For a DPoP-enrolled OAuth client, set `SEALLAR_PILOT_AUTH=dpop` or use the default. Package the approved implementation as a provider JAR with its fully qualified class name in `META-INF/services/com.seallar.sdk.DpopProofProvider`. Point `PILOT_PROVIDER_DIR` at the approved JAR directory. Launch DPoP commands with `java -Dloader.path="$PILOT_PROVIDER_DIR" -jar "$PILOT_APP"`.

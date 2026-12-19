@@ -21,4 +21,6 @@ Configure the SDK with the executable path, enrollment directory, server leaf ce
 
 The executable resolves `api.seallar.com` through standard DNS and connects directly on TCP 443. It uses the canonical hostname for SNI and HTTP, verifies the pinned ML-DSA-65 server chain against the enrolled trust anchors, and requires the enrolled ML-DSA-65 client certificate. Each exchange uses TLS 1.3 with X25519MLKEM768 and HTTP/1.1. The helper caps an exchange at 14 seconds and returns a failure for a redirect. The SDK can impose a shorter deadline.
 
+Each signing request selects `production` or `sandbox` with `X-Seallar-Environment`. The transport requires the gateway to echo the exact environment once in the response. Use the enrollment material issued for the selected environment.
+
 The SDK invokes the executable once per request with the enrollment directory and the two leaf pins as arguments. It sends one JSON request through stdin and reads the result from stdout. OAuth credentials are carried in the request stream. Use the SDK’s status method with the same request ID and original data after an unresolved signing submission.

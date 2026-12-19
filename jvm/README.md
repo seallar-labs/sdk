@@ -71,10 +71,21 @@ KeyDescriptor key = client.readKey(token, enrolledKeyId);
 
 `helper` and `enrollmentDir` are `java.nio.file.Path` values. For tenants enrolled with DPoP, use `withDpopProofProvider(enrolledProvider)`. For an enrolled ML-DSA-65 JCA key, construct that provider with `MldsaDpopProofProvider.create(privateKey, publicKey, jcaProvider)`.
 
+### Enrolled sandbox signing
+
+Once your sandbox signing tenant has been activated, use its own PQ mTLS enrollment, OAuth client, signing key and approval policy. Use `withSandboxMtlsTransport(sandboxTransport)` in Kotlin or Java to select it explicitly. The existing `withMtlsTransport(transport)` and DPoP configuration select production. The sandbox client sends `X-Seallar-Environment: sandbox` with every request, requires the same response header and accepts tokens issued for the sandbox.
+
+```kotlin
+val sandboxTransport = PqMtlsTransport.create(helper, sandboxEnrollmentDir, sandboxServerLeafSha256, sandboxClientLeafSha256)
+val sandboxClient = SeallarClient.builder().withSandboxMtlsTransport(sandboxTransport).build()
+val sandboxToken = sandboxClient.issueToken(sandboxClientId, sandboxClientSecret, "read")
+val sandboxKey = sandboxClient.readKey(sandboxToken, enrolledSandboxKeyId)
+```
+
 ## Submit and recover by request ID
 
 1. Persist the request ID, signing key ID, exact unsigned transaction bytes and reserved EVM nonce. Request an approval challenge and collect signatures from the enrolled approvers.
-2. Record the submission attempt before calling `submit` once. If `submit` raises `SubmissionUncertainException` after a lost response or returns a pending result, hold the original request and poll `status` with the original `WithdrawalIntent`.
+2. Record the submission attempt before calling `submit` once. If `submit` raises `SubmissionUncertainException` after a lost response or returns a pending result, hold the original request and poll `status` with the original `WithdrawalIntent` in the same environment.
 3. Reconcile `RESERVED`, `SUBMITTED`, `UNKNOWN`, or a temporary missing result with the same ID. Keep the nonce reserved and avoid another signing POST or an ID change while the outcome is unresolved. If status stays unresolved, contact the tenant operator for ledger reconciliation.
 4. Verify a `COMPLETED` result against the exact original transaction and the signing public key trusted at onboarding. The application owns any decision to broadcast and track confirmations.
 

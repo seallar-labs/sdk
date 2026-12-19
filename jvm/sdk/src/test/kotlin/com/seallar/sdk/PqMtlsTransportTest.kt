@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.IOException
 import java.net.URI
 import java.nio.file.Files
@@ -30,8 +32,9 @@ class PqMtlsTransportTest {
         "client_key" to "ML-DSA-65", "verified_name" to "api.seallar.com",
     )
 
-    @Test
-    fun `subprocess failure after one signing write leaves the original ID readable and verifiable`() {
+    @ParameterizedTest
+    @ValueSource(strings = ["production", "sandbox"])
+    fun `subprocess failure after one signing write leaves the original ID readable and verifiable`(environment: String) {
         val fixture = json.readTree(javaClass.getResourceAsStream("/withdrawal-example.json"))
         val intent = WithdrawalIntent.of(
             fixture.path("request_id").asText(), fixture.path("key_id").asText(), fixture.path("original").asText(),
@@ -49,26 +52,57 @@ class PqMtlsTransportTest {
         )
         Files.writeString(
             helper.resolveSibling("helper.token"),
-            reply("""{"access_token":"fixture-token","token_type":"Bearer","expires_in":300,"scope":"read sign"}"""),
+            reply(
+                """{"access_token":"fixture-token","token_type":"Bearer","expires_in":300,"scope":"read sign"}""",
+                environment = environment,
+            ),
         )
-        Files.writeString(helper.resolveSibling("helper.receipt"), reply(fixture.path("receipt").toString()))
-        val client = SeallarClient.builder().withMtlsTransport(transport(helper))
-            .withClock(Clock.fixed(Instant.ofEpochSecond(1_799_999_990), ZoneOffset.UTC)).build()
+        Files.writeString(helper.resolveSibling("helper.receipt"), reply(fixture.path("receipt").toString(), environment = environment))
+        val sandbox = environment == "sandbox"
+        val client = client(helper, sandbox)
         val token = client.issueToken("fixture-client", "fixture-secret")
         val approved = ApprovedWithdrawal.of(intent, 1_800_000_120, listOf(ApprovalSignature("test-approver", "QQ==")))
 
         val uncertain = assertThrows(SubmissionUncertainException::class.java) { client.submit(token, approved) }
         assertEquals(intent.requestId, uncertain.requestId)
-        val verified = client.verifyCompleted(intent, client.status(token, intent), fixture.path("registered_public_key_der").asText())
+        val result = client.status(token, intent)
+        val trustedKey = fixture.path("registered_public_key_der").asText()
+        val verified = client.verifyCompleted(intent, result, trustedKey)
         assertEquals(intent.requestId, verified.requestId)
+        val otherEnvironment = client(helper, !sandbox)
+        assertThrows(IllegalArgumentException::class.java) { otherEnvironment.status(token, intent) }
+        assertEquals("environment_mismatch", assertThrows(SeallarException::class.java) {
+            otherEnvironment.verifyCompleted(intent, result, trustedKey)
+        }.code)
 
         val exchanges = Files.readAllLines(helper.resolveSibling("helper.log")).map { json.readTree(it) }
         assertEquals(
             listOf("POST /oauth/token", "POST /v1/signing-requests", "GET /v1/signing-requests/${intent.requestId}"),
             exchanges.map { "${it.path("method").asText()} ${it.path("path").asText()}" },
         )
+        assertEquals(listOf(environment, environment, environment), exchanges.map {
+            it.path("headers").path("X-Seallar-Environment").asText()
+        })
         val submission = json.readTree(Base64.getDecoder().decode(exchanges[1].path("body").asText()))
         assertEquals(intent.originalBase64, submission.path("intent").path("original").asText())
+    }
+
+    @Test
+    fun `sandbox signing never falls back to production or uses DPoP`() {
+        val helper = executable("/bin/cat > \"\$0.log\"\nexec /bin/cat \"\$0.reply\"")
+        Files.writeString(helper.resolveSibling("helper.reply"), reply("{}"))
+        val mismatch = assertThrows(SeallarException::class.java) { client(helper, true).issueToken("fixture-client", "fixture-secret") }
+        assertEquals("environment_mismatch", mismatch.code)
+        val logged = Files.readAllLines(helper.resolveSibling("helper.log"))
+        assertEquals(1, logged.size)
+        assertEquals("sandbox", json.readTree(logged.single()).path("headers").path("X-Seallar-Environment").asText())
+
+        assertThrows(IllegalArgumentException::class.java) {
+            SeallarClient.builder().withDpopProofProvider { _, _, _ -> "a.b.c" }.withSandboxMtlsTransport(transport(helper))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            SeallarClient.builder().withSandboxMtlsTransport(transport(helper)).withDpopProofProvider { _, _, _ -> "a.b.c" }
+        }
     }
 
     @Test
@@ -93,9 +127,15 @@ class PqMtlsTransportTest {
 
     private fun transport(helper: Path) = PqMtlsTransport.create(helper, directory, "1".repeat(64), "2".repeat(64))
 
-    private fun reply(body: String, evidence: Map<String, String> = tls): String = json.writeValueAsString(
+    private fun client(helper: Path, sandbox: Boolean): SeallarClient {
+        val builder = SeallarClient.builder().withClock(Clock.fixed(Instant.ofEpochSecond(1_799_999_990), ZoneOffset.UTC))
+        val pq = transport(helper)
+        return (if (sandbox) builder.withSandboxMtlsTransport(pq) else builder.withMtlsTransport(pq)).build()
+    }
+
+    private fun reply(body: String, evidence: Map<String, String> = tls, environment: String = "production"): String = json.writeValueAsString(
         mapOf(
-            "status" to 200, "headers" to mapOf("X-Seallar-Environment" to listOf("production"),
+            "status" to 200, "headers" to mapOf("X-Seallar-Environment" to listOf(environment),
                 "Content-Type" to listOf("application/json")),
             "body" to body.toByteArray(Charsets.UTF_8), "tls" to evidence,
         ),

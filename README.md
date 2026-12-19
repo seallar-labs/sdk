@@ -5,7 +5,7 @@ Choose the SDK for your application and environment.
 | SDK | Use |
 | --- | --- |
 | Node.js (`@seallar/sdk`) | Node.js SDK for the public simulator. |
-| [Kotlin/JVM](https://github.com/seallar-labs/sdk/tree/main/jvm) | Kotlin and Java client for `api.seallar.com` with PQ mTLS and a Spring Boot example. The reference ERC-20 flow was verified on an isolated SBX01 hardware tenant. |
+| [Kotlin/JVM](./jvm/README.md) | Kotlin and Java client for `api.seallar.com` with PQ mTLS, [enrolled sandbox signing](./jvm/README.md#enrolled-sandbox-signing), and a Spring Boot example. The reference ERC-20 flow was verified on an isolated SBX01 hardware tenant. |
 
 ## Node.js sandbox SDK
 
