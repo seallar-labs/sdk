@@ -19,14 +19,14 @@ test('the preview sends one simulated purchase without credentials', async () =>
     environment: 'sandbox',
     fetch: async (url, options) => {
       calls.push({ url, ...options });
-      return Response.json({ data: result });
+      return Response.json({ data: result }, { headers: { [header]: 'sandbox' } });
     },
   });
   assert.equal(calls.length, 0);
   assert.deepEqual(await client.preview(policy, draft), result);
   assert.equal(calls.length, 1);
   const [call] = calls;
-  assert.equal(call.url, 'https://seallar.com/v1/previews');
+  assert.equal(call.url, 'https://api.seallar.com/v1/previews');
   assert.equal(call.method, 'POST');
   assert.equal(call.redirect, 'manual');
   assert.equal(call.credentials, 'omit');
@@ -50,10 +50,11 @@ test('invalid environment, mixed credentials and fractional amounts stop before 
   assert.equal(calls, 0);
 });
 
-test('an unexpected environment or redirect stops the request', async () => {
+test('a missing or unexpected environment, redirect or legacy base URL stops the request', async () => {
   for (const response of [
     Response.json({ data: result }, { headers: { [header]: 'production' } }),
-    Response.json({ data: { ...result, mode: 'production' } }),
+    Response.json({ data: result }),
+    Response.json({ data: { ...result, mode: 'production' } }, { headers: { [header]: 'sandbox' } }),
     Response.redirect('https://example.invalid/v1/previews'),
   ]) {
     const client = createClient({
@@ -93,7 +94,7 @@ test('a lost execution response is reconciled by one read without repeating the 
 });
 
 test('production options and endpoint overrides cannot configure the sandbox', () => {
-  assert.equal(DEFAULT_URL, 'https://seallar.com/v1');
+  assert.equal(DEFAULT_URL, 'https://api.seallar.com/v1');
   for (const options of [
     { environment: 'production' },
     { environment: 'sandbox', baseUrl: 'https://example.invalid/v1' },
@@ -104,8 +105,10 @@ test('production options and endpoint overrides cannot configure the sandbox', (
     process.env.SEALLAR_ENVIRONMENT = 'production';
     assert.throws(() => createClient({ environment: 'sandbox' }), TypeError);
     delete process.env.SEALLAR_ENVIRONMENT;
-    process.env.SEALLAR_BASE_URL = 'https://example.invalid/v1';
-    assert.throws(() => createClient({ environment: 'sandbox' }), TypeError);
+    for (const endpoint of ['https://example.invalid/v1', 'https://seallar.com/v1']) {
+      process.env.SEALLAR_BASE_URL = endpoint;
+      assert.throws(() => createClient({ environment: 'sandbox' }), TypeError);
+    }
   } finally {
     delete process.env.SEALLAR_ENVIRONMENT;
     delete process.env.SEALLAR_BASE_URL;

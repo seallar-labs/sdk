@@ -42,7 +42,7 @@ console.log(result.status, result.required_approvals);
 
 ## 샌드박스 실행
 
-`createClient({ environment: 'sandbox' })`로 환경을 명시합니다. 요청은 `https://seallar.com/v1`로만 전송됩니다. 운영 환경, 다른 API 주소, 외부 인증 정보와 리다이렉트는 허용하지 않습니다. 예시 데이터만 사용하세요.
+`createClient({ environment: 'sandbox' })`로 환경을 명시합니다. 요청은 `https://api.seallar.com/v1`로만 전송됩니다. 운영 환경, 다른 API 주소, 외부 인증 정보와 리다이렉트는 허용하지 않습니다. 예시 데이터만 사용하세요.
 
 1. `client.createDelegation(policy)`로 임시 위임을 생성합니다. 반환된 소유자(`owner`)와 에이전트(`agent`) 권한을 분리해 관리하세요.
 2. `requestId()`로 새 ID를 만들어 보관한 뒤 `agent.propose({ ...draft, request_id: id })`로 요청합니다.

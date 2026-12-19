@@ -36,7 +36,7 @@ The simulator returns `PENDING_APPROVAL 2`. Change `amount_minor` to `1500` to s
 
 ## Sandbox workflow
 
-The SDK sends requests to `https://seallar.com/v1`. Set `environment: 'sandbox'` explicitly. The SDK rejects production settings, custom base URLs, external credentials and redirects. Use only synthetic examples.
+The SDK sends requests to `https://api.seallar.com/v1`. Set `environment: 'sandbox'` explicitly. The SDK rejects production settings, custom base URLs, external credentials and redirects. Use only synthetic examples.
 
 | Step | Method | Result |
 | --- | --- | --- |

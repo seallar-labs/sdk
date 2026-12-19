@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-export const DEFAULT_URL = 'https://seallar.com/v1';
+export const DEFAULT_URL = 'https://api.seallar.com/v1';
 const environmentHeader = 'X-Seallar-Environment';
 const roles = ['mandate', 'risk', 'operations'];
 const statuses = ['PENDING_APPROVAL', 'APPROVED', 'DENIED', 'COMPLETED'];
@@ -88,7 +88,7 @@ function transport(fetchFn, token) {
       const echo = response.headers.get(environmentHeader);
       if (response.redirected || response.type === 'opaqueredirect' ||
           (response.status >= 300 && response.status < 400) || (response.url && response.url !== DEFAULT_URL + path) ||
-          (echo !== null && echo !== 'sandbox')) {
+          echo !== 'sandbox') {
         throw new SandboxError('environment_mismatch', response.status, write);
       }
       packet = await response.json();
