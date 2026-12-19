@@ -1,4 +1,13 @@
-# 씰라 Node.js SDK
+# 씰라 SDK
+
+애플리케이션과 이용 환경에 맞는 SDK를 선택하세요.
+
+| SDK | 용도 |
+| --- | --- |
+| Node.js (`@seallar/sdk`) | 공개 시뮬레이터용 Node.js SDK입니다. |
+| [Kotlin/JVM](https://github.com/seallar-labs/sdk/blob/main/jvm/README.ko.md) | 테넌트 ERC-20 서명 파일럿용 Kotlin·Java 클라이언트와 Java Spring Boot 예제입니다. 외부 테넌트 검증은 진행 중입니다. |
+
+## Node.js 샌드박스 SDK
 
 위임된 요청이 승인 기준에 맞는지 확인하고 샌드박스에서 승인과 실행을 체험합니다. 실제 서명이나 자산 전송은 일어나지 않습니다. Node.js 24 이상에서 동작하며 ESM과 TypeScript 타입을 제공합니다. 실행 시 추가 패키지가 필요하지 않습니다.
 

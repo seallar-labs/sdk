@@ -1,4 +1,13 @@
-# Seallar SDK for Node.js
+# Seallar SDKs
+
+Choose the SDK for your application and environment.
+
+| SDK | Use |
+| --- | --- |
+| Node.js (`@seallar/sdk`) | Node.js SDK for the public simulator. |
+| [Kotlin/JVM](https://github.com/seallar-labs/sdk/tree/main/jvm) | Kotlin and Java client for the tenant ERC-20 signing pilot. Includes a Java Spring Boot example. External tenant validation is pending. |
+
+## Node.js sandbox SDK
 
 See whether an action needs approval before creating a delegation. This sandbox client uses synthetic data and cannot sign or transfer assets. The SDK ships as ESM with TypeScript declarations and has no runtime dependencies.
 

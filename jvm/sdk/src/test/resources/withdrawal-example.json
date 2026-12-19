@@ -1,0 +1,38 @@
+{
+  "request_id": "withdrawal-example-01",
+  "key_id": "erc20-demo-key",
+  "original": "AvhugnppgIQ7msoAhHc1lACC/eiUAAAAAAAAAAAAAAAAAAAAAAAAEACAuESpBZy7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACYloMA=",
+  "registered_public_key_der": "MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAE9KxNBmcP2S7Ev6qXyQWRKy2xBl8PPWjz3SSIVFRwXLydbJcH/XEJHyvluLUWAKRJ96ge6418315kMOnTST4YWw==",
+  "receipt": {
+    "data": {
+      "request_id": "withdrawal-example-01",
+      "key_id": "erc20-demo-key",
+      "status": "COMPLETED",
+      "signature": "MEQCIBdsAloXqWYdwGUrtsxvuyhXW81P4qdsEDEGpM0X4ivPAiAbJfpxNS7lXPwOPvBuzmEZZ18LBnKiAmOXTioyCxKT8Q==",
+      "public_key_der": "MFYwEAYHKoZIzj0CAQYFK4EEAAoDQgAE9KxNBmcP2S7Ev6qXyQWRKy2xBl8PPWjz3SSIVFRwXLydbJcH/XEJHyvluLUWAKRJ96ge6418315kMOnTST4YWw==",
+      "algorithm": "NONE_WITH_ECDSA",
+      "signature_format": "DER",
+      "cached": false,
+      "evm": {
+        "unsigned_transaction": "AvhugnppgIQ7msoAhHc1lACC/eiUAAAAAAAAAAAAAAAAAAAAAAAAEACAuESpBZy7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACYloMA=",
+        "signed_transaction": "AvixgnppgIQ7msoAhHc1lACC/eiUAAAAAAAAAAAAAAAAAAAAAAAAEACAuESpBZy7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACYloMCAoBdsAloXqWYdwGUrtsxvuyhXW81P4qdsEDEGpM0X4ivPoBsl+nE1LuVc/A4+8G7OYRlnXwsGcqICY5dOKjILEpPx",
+        "digest": "0xf527a1a417ace5db5cd4ce20c242958a9cbc39313442d9dcbfdeead047981c81",
+        "transaction_hash": "0x11ab692c08439106061675b7db183c9aa33245c6b0c25d347001fa97edb0cb5b",
+        "sender": "0xfd0f677d31185afbcf2bfd2d9c0219af4179553d",
+        "intent": {
+          "raw": "AvhugnppgIQ7msoAhHc1lACC/eiUAAAAAAAAAAAAAAAAAAAAAAAAEACAuESpBZy7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACYloMA=",
+          "chain_id": "31337",
+          "nonce": "0",
+          "token": "0x0000000000000000000000000000000000001000",
+          "recipient": "0x0000000000000000000000000000000000002000",
+          "amount": "2500000",
+          "gas_limit": 65000,
+          "max_fee_per_gas": "2000000000",
+          "max_priority_fee_per_gas": "1000000000",
+          "intrinsic_gas": 21368,
+          "digest": "9SehpBes5dtc1M4gwkKVipy8OTE0Qtncv97q0EeYHIE="
+        }
+      }
+    }
+  }
+}
