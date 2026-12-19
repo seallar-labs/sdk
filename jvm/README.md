@@ -27,16 +27,29 @@ The build installs `com.seallar:seallar-sdk:0.1.0` into your local Maven reposit
 
 Gradle consumers can use `mavenLocal()` and `implementation("com.seallar:seallar-sdk:0.1.0")`. The SDK source is distributed through this GitHub repository. See [release operations](RELEASING.md) to build the sources and API documentation archives.
 
-## Kotlin and Java
+## Connect with PQ mTLS
 
-Use the enrolled application's DPoP provider and OAuth credentials. For an enrolled ML-DSA-65 JCA key, construct the proof provider with `MldsaDpopProofProvider.create(privateKey, publicKey, jcaProvider)`.
+For a tenant enrolled for PQ mTLS, build the [Go transport](tools/pq-transport/README.md) with Go 1.27.4 or newer. Run this from the repository root and install the executable in a trusted location on the JVM application's host.
+
+```sh
+cd jvm/tools/pq-transport
+go build -trimpath -o /absolute/path/to/seallar-pq-transport .
+```
+
+Obtain the tenant's certificate material and OAuth credentials from the operator. On a POSIX host, set the enrollment directory to mode `0700` and its regular files to `0600`. The files are `pq-roots.pem` (approved server trust roots), `pq-client.pem` (enrolled client certificate chain) and `pq-client-key.pem` (matching private key). Supply the independently approved server and client **leaf** certificate SHA-256 fingerprints as 64 lowercase hex characters. Each fingerprint hashes the DER bytes of its leaf certificate. Obtain the pins through a trusted onboarding channel and update them only after verifying the corresponding rotation. Keep the asset signing public key trusted at onboarding for receipt verification.
+
+The transport connects directly to `api.seallar.com` and requires TLS 1.3, `X25519MLKEM768` key exchange, ML-DSA-65 certificate authentication and both expected leaf fingerprints. The gateway binds the OAuth client to its enrolled certificate. Keep the OAuth secret and private key outside the application archive and source tree.
+
+### Kotlin and Java
 
 Kotlin
 
 ```kotlin
+import com.seallar.sdk.PqMtlsTransport
 import com.seallar.sdk.SeallarClient
 
-val client = SeallarClient.builder().withDpopProofProvider(enrolledProvider).build()
+val transport = PqMtlsTransport.create(helper, enrollmentDir, serverLeafSha256, clientLeafSha256)
+val client = SeallarClient.builder().withMtlsTransport(transport).build()
 val token = client.issueToken(clientId, clientSecret, "read")
 val key = client.readKey(token, enrolledKeyId)
 ```
@@ -46,25 +59,37 @@ Java
 ```java
 import com.seallar.sdk.KeyDescriptor;
 import com.seallar.sdk.OAuthToken;
+import com.seallar.sdk.PqMtlsTransport;
 import com.seallar.sdk.SeallarClient;
 
 SeallarClient client = SeallarClient.builder()
-        .withDpopProofProvider(enrolledProvider)
+        .withMtlsTransport(PqMtlsTransport.create(helper, enrollmentDir, serverLeafSha256, clientLeafSha256))
         .build();
 OAuthToken token = client.issueToken(clientId, clientSecret, "read");
 KeyDescriptor key = client.readKey(token, enrolledKeyId);
 ```
 
-## Integrate with a tenant
+`helper` and `enrollmentDir` are `java.nio.file.Path` values. For tenants enrolled with DPoP, use `withDpopProofProvider(enrolledProvider)`. For an enrolled ML-DSA-65 JCA key, construct that provider with `MldsaDpopProofProvider.create(privateKey, publicKey, jcaProvider)`.
 
-1. Enroll the application's OAuth credential and sender key with the tenant operator. Use the approved sender proof provider and keep its key in the application's key store.
-2. Record the request ID, key ID and exact unsigned transaction bytes. Request an approval challenge and collect signatures from the enrolled approvers.
-3. Submit the approved request once. If the response is lost or the request is unresolved, read its status using the same ID and retain the original transaction and nonce until reconciliation.
-4. Accept the durable signed result after checking it against the original request and the public key trusted at onboarding.
+## Submit and recover by request ID
 
-The signing result is returned to the calling application. The application owns any decision to broadcast and track confirmations.
+1. Persist the request ID, signing key ID, exact unsigned transaction bytes and reserved EVM nonce. Request an approval challenge and collect signatures from the enrolled approvers.
+2. Record the submission attempt before calling `submit` once. If `submit` raises `SubmissionUncertainException` after a lost response or returns a pending result, hold the original request and poll `status` with the original `WithdrawalIntent`.
+3. Reconcile `RESERVED`, `SUBMITTED`, `UNKNOWN`, or a temporary missing result with the same ID. Keep the nonce reserved and avoid another signing POST or an ID change while the outcome is unresolved. If status stays unresolved, contact the tenant operator for ledger reconciliation.
+4. Verify a `COMPLETED` result against the exact original transaction and the signing public key trusted at onboarding. The application owns any decision to broadcast and track confirmations.
 
-[Isolated pilot acceptance](docs/pilot-acceptance.md) specifies the evidence needed before claiming the SDK has been tested with a live tenant.
+The status call issues `GET /v1/signing-requests/{request_id}` and requires only the `read` scope.
+
+```kotlin
+val originalIntent = com.seallar.sdk.WithdrawalIntent.of(requestId, keyId, originalBase64)
+val readToken = client.issueToken(clientId, clientSecret, "read")
+val recorded = client.status(readToken, originalIntent)
+if (recorded.status == com.seallar.sdk.SigningStatus.COMPLETED) {
+    client.verifyCompleted(originalIntent, recorded, enrolledSigningPublicKeyDerBase64)
+}
+```
+
+See [isolated pilot acceptance](docs/pilot-acceptance.md) for the hardware-backed test scope and the evidence to collect for your tenant.
 
 ## License
 

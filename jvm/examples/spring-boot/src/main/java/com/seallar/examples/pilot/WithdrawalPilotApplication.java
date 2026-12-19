@@ -9,6 +9,7 @@ import java.util.ServiceLoader;
 
 import com.seallar.sdk.DpopProofProvider;
 import com.seallar.sdk.OAuthToken;
+import com.seallar.sdk.PqMtlsTransport;
 import com.seallar.sdk.SeallarClient;
 import com.seallar.sdk.SeallarException;
 import com.seallar.sdk.SigningResult;
@@ -58,15 +59,14 @@ public class WithdrawalPilotApplication {
             var intent = WithdrawalIntent.of(args[1], args[2], PilotFiles.readText(Path.of(args[3]), 16_384));
             String trustedKey = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_PINNED_KEY_FILE"), 1_024);
             var approved = command.equals("submit") ? PilotFiles.readApproval(intent, Path.of(args[4])) : null;
-            var client = SeallarClient.builder().withDpopProofProvider(loadProofProvider()).build();
-            var token = client.issueToken(
-                    required(env, "SEALLAR_PILOT_CLIENT_ID"),
-                    PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_CLIENT_SECRET_FILE"), 1_024),
-                    command.equals("status") ? "read" : "read sign");
+            var client = configureClient(env);
+            String clientId = required(env, "SEALLAR_PILOT_CLIENT_ID");
+            String clientSecret = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_CLIENT_SECRET_FILE"), 1_024);
 
             if (command.equals("status")) {
-                return report(client, intent, client.status(token, intent), trustedKey);
+                return report(client, intent, readStatus(client, clientId, clientSecret, intent), trustedKey);
             }
+            var token = client.issueToken(clientId, clientSecret, "read sign");
             checkEnrolledKey(client, token, intent, trustedKey);
             if (command.equals("challenge")) {
                 var challenge = client.requestApproval(token, intent);
@@ -76,7 +76,7 @@ public class WithdrawalPilotApplication {
                 return 0;
             }
             if (approved.getExpiresAtEpochSeconds() <= Instant.now().getEpochSecond()) {
-                System.err.println("The approval has expired. Request a fresh challenge before submitting.");
+                System.err.println("The approval has expired. If submission was attempted, reconcile the original request ID with status.");
                 return 1;
             }
             var journal = new SubmissionJournal(fileSetting(env, "SEALLAR_PILOT_STATE_DIR"));
@@ -90,10 +90,9 @@ public class WithdrawalPilotApplication {
             } catch (SubmissionUncertainException lostResponse) {
                 System.err.println("Submission outcome is uncertain. Looking up the original request ID.");
                 try {
-                    result = client.status(token, intent);
+                    result = readStatus(client, clientId, clientSecret, intent);
                 } catch (SeallarException | IllegalArgumentException | IllegalStateException lookupFailure) {
-                    System.err.println("Status lookup did not establish the outcome. Retry only the status command.");
-                    return 3;
+                    return unresolvedStatus();
                 }
             }
             return report(client, intent, result, trustedKey);
@@ -102,9 +101,22 @@ public class WithdrawalPilotApplication {
         } catch (SeallarException issue) {
             System.err.println("Seallar rejected the operation or the result could not be verified. Run status to reconcile an attempted submission.");
         } catch (IllegalArgumentException | IllegalStateException | ServiceConfigurationError issue) {
-            System.err.println("Pilot configuration, approved request or result validation failed. Check the supplied files and registered proof provider.");
+            System.err.println("Pilot configuration, approved request or result validation failed. Check the supplied files and registered authentication settings.");
         }
         return 1;
+    }
+
+    private static SeallarClient configureClient(Environment env) {
+        String auth = env.getProperty("SEALLAR_PILOT_AUTH", "dpop");
+        return switch (auth) {
+            case "dpop" -> SeallarClient.builder().withDpopProofProvider(loadProofProvider()).build();
+            case "pq-mtls" -> SeallarClient.builder().withMtlsTransport(PqMtlsTransport.create(
+                    fileSetting(env, "SEALLAR_PILOT_PQ_HELPER"),
+                    fileSetting(env, "SEALLAR_PILOT_PQ_ENROLLMENT_DIR"),
+                    required(env, "SEALLAR_PILOT_PQ_SERVER_LEAF_SHA256"),
+                    required(env, "SEALLAR_PILOT_PQ_CLIENT_LEAF_SHA256"))).build();
+            default -> throw new IllegalArgumentException("Unsupported authentication binding");
+        };
     }
 
     private static boolean validArgs(String[] args) {
@@ -137,7 +149,30 @@ public class WithdrawalPilotApplication {
         }
     }
 
+    private static SigningResult readStatus(SeallarClient client, String clientId, String clientSecret,
+            WithdrawalIntent intent) {
+        var readToken = client.issueToken(clientId, clientSecret, "read");
+        try {
+            return client.status(readToken, intent);
+        } catch (SeallarException lookupFailure) {
+            int status = lookupFailure.getStatusCode();
+            String code = lookupFailure.getCode();
+            if (status == 404 || status >= 500 || code.equals("transport_failure") || code.equals("interrupted")) {
+                return null;
+            }
+            throw lookupFailure;
+        }
+    }
+
+    private static int unresolvedStatus() {
+        System.err.println("Status lookup did not establish the outcome. Retry only the status command.");
+        return 3;
+    }
+
     private static int report(SeallarClient client, WithdrawalIntent intent, SigningResult result, String trustedKey) {
+        if (result == null) {
+            return unresolvedStatus();
+        }
         return switch (result.getStatus()) {
             case COMPLETED -> {
                 var verified = client.verifyCompleted(intent, result, trustedKey);
