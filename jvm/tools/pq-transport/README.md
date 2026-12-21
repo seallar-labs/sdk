@@ -1,6 +1,6 @@
-# Seallar JVM PQ mTLS transport
+# Seallar PQ mTLS transport
 
-The JVM SDK uses this companion executable for a tenant enrolled on the PQ mTLS gateway. Use Go 1.27.4 or a newer patched Go toolchain. Go 1.27 added native ML-DSA support for private TLS certificate chains. [Go 1.27 release notes](https://go.dev/doc/go1.27)
+The JVM, Node.js and Rust clients use this companion executable for a tenant enrolled on the PQ mTLS gateway. Use Go 1.27.4 or a newer patched Go toolchain. Go 1.27 added native ML-DSA support for private TLS certificate chains. [Go 1.27 release notes](https://go.dev/doc/go1.27)
 
 From this directory, test and build the executable.
 
@@ -24,3 +24,5 @@ The executable resolves `api.seallar.com` through standard DNS and connects dire
 Each signing request selects `production` or `sandbox` with `X-Seallar-Environment`. The transport requires the gateway to echo the exact environment once in the response. Use the enrollment material issued for the selected environment.
 
 The SDK invokes the executable once per request with the enrollment directory and the two leaf pins as arguments. It sends one JSON request through stdin and reads the result from stdout. OAuth credentials are carried in the request stream. Use the SDK’s status method with the same request ID and original data after an unresolved signing submission.
+
+If your fixed NAT exit depends on the source interface, your operator can build with `-ldflags="-X main.sourceIPv4=${PRIVATE_IPV4}"` using the local private IPv4 of that interface. The customer still registers the public NAT address. Leaving this unset preserves system routing. The hostname, port and certificate checks remain unchanged.

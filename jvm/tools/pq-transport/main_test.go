@@ -23,6 +23,21 @@ import (
 	"time"
 )
 
+func TestTrialSourceBinding(t *testing.T) {
+	if network, addr, err := sourceBinding(""); network != "tcp" || addr != nil || err != nil {
+		t.Fatal("default routing changed")
+	}
+	network, addr, err := sourceBinding("10.0.0.7")
+	if err != nil || network != "tcp4" || addr.IP.String() != "10.0.0.7" {
+		t.Fatal("fixed egress source did not bind")
+	}
+	for _, value := range []string{"0.0.0.0", "127.0.0.1", "192.0.2.1", "::ffff:10.0.0.7"} {
+		if _, _, err := sourceBinding(value); err == nil {
+			t.Fatalf("invalid source was accepted: %s", value)
+		}
+	}
+}
+
 func TestSigningRoutes(t *testing.T) {
 	for _, example := range []struct{ method, path string }{
 		{"POST", "/oauth/token"},

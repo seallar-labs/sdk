@@ -1,7 +1,7 @@
 {
   "name": "@seallar/sdk",
-  "version": "0.1.1",
-  "description": "Preview policies, simulate delegated actions and verify sandbox receipts with Seallar in Node.js.",
+  "version": "0.2.0-rc.1",
+  "description": "Seallar policy simulator and enrolled sandbox signing with receipt verification for Node.js.",
   "license": "Apache-2.0",
   "homepage": "https://seallar.com/docs/agents/",
   "repository": {
@@ -18,17 +18,25 @@
     ".": {
       "types": "./index.d.mts",
       "import": "./index.mjs"
+    },
+    "./signing": {
+      "types": "./node/signing.d.mts",
+      "import": "./node/signing.mjs"
     }
   },
   "files": [
     "index.mjs",
     "index.d.mts",
+    "node/*.mjs",
+    "node/*.d.mts",
+    "SANDBOX.md",
+    "SANDBOX.ko.md",
     "README.ko.md",
     "LICENSE",
     "NOTICE"
   ],
   "scripts": {
-    "test": "node --test test/client.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "tsc --project tsconfig.json",
     "check": "npm test && npm run typecheck",
     "prepublishOnly": "npm run check"
@@ -40,5 +48,9 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "@noble/curves": "1.2.0",
+    "ethers": "6.17.0"
   }
 }

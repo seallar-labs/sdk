@@ -5,11 +5,15 @@
 | SDK | 용도 |
 | --- | --- |
 | Node.js (`@seallar/sdk`) | 공개 시뮬레이터용 Node.js SDK입니다. |
+| [Node.js / TypeScript](./SANDBOX.ko.md) | 고객 샌드박스 서명용 `@seallar/sdk/signing`과 Node.js CLI를 제공합니다. |
+| [Rust](./SANDBOX.ko.md) | 고객 샌드박스 서명용 `seallar-sdk`와 `seallar-sandbox` CLI를 제공합니다. |
 | [Kotlin/JVM](./jvm/README.ko.md) | `api.seallar.com`에 PQ mTLS로 연결하는 Kotlin·Java 클라이언트와 Spring Boot 예제를 제공합니다. [등록된 샌드박스에서 서명](./jvm/README.ko.md#등록된-샌드박스에서-서명하기)할 수 있습니다. ERC-20 참조 흐름은 격리된 SBX01 실장비 테넌트에서 검증했습니다. |
 
-## Node.js 샌드박스 SDK
+[고객 샌드박스](./SANDBOX.ko.md)는 검토한 소스 묶음으로 시작하세요. 새 Node.js·Rust 클라이언트는 로컬 시험을 마친 출시 후보입니다. npm 시뮬레이터 0.1.1에는 서명 모듈이 없습니다.
 
-위임된 요청이 승인 기준에 맞는지 확인하고 샌드박스에서 승인과 실행을 체험합니다. 실제 서명이나 자산 전송은 일어나지 않습니다. Node.js 24 이상에서 동작하며 ESM과 TypeScript 타입을 제공합니다. 실행 시 추가 패키지가 필요하지 않습니다.
+## Node.js 공개 시뮬레이터
+
+위임된 요청이 승인 기준에 맞는지 확인하고 샌드박스에서 승인과 실행을 체험합니다. 실제 서명이나 자산 전송은 일어나지 않습니다. Node.js 24 이상에서 동작하며 ESM과 TypeScript 타입을 제공합니다.
 
 [한국어 API 문서](https://seallar.com/ko/docs/agents/) · [브라우저에서 정책 체험](https://seallar.com/ko/demo/policy/) · [English](./README.md)
 

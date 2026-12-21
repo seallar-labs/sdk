@@ -5,11 +5,15 @@ Choose the SDK for your application and environment.
 | SDK | Use |
 | --- | --- |
 | Node.js (`@seallar/sdk`) | Node.js SDK for the public simulator. |
+| [Node.js / TypeScript](./SANDBOX.md) | Enrolled sandbox signing via `@seallar/sdk/signing` and the Node.js CLI. |
+| [Rust](./SANDBOX.md) | Enrolled sandbox signing via `seallar-sdk` and the `seallar-sandbox` CLI. |
 | [Kotlin/JVM](./jvm/README.md) | Kotlin and Java client for `api.seallar.com` with PQ mTLS, [enrolled sandbox signing](./jvm/README.md#enrolled-sandbox-signing), and a Spring Boot example. The reference ERC-20 flow was verified on an isolated SBX01 hardware tenant. |
 
-## Node.js sandbox SDK
+For the [enrolled customer sandbox](./SANDBOX.md), use the reviewed source bundle. The two new clients are release candidates tested offline. The npm simulator release 0.1.1 does not contain the signing entry point.
 
-See whether an action needs approval before creating a delegation. This sandbox client uses synthetic data and cannot sign or transfer assets. The SDK ships as ESM with TypeScript declarations and has no runtime dependencies.
+## Public simulator in Node.js
+
+See whether an action needs approval before creating a delegation. This sandbox client uses synthetic data and cannot sign or transfer assets. The simulator entry point ships as ESM with TypeScript declarations.
 
 [한국어 안내](https://github.com/seallar-labs/sdk/blob/main/README.ko.md) · [API guide](https://seallar.com/docs/agents/) · [Try the policy demo](https://seallar.com/demo/policy/)
 
@@ -64,7 +68,7 @@ Use `verifyReceipt(execution)` to check the checksum of a completed simulation. 
 
 ## Test a checkout
 
-From a checkout of this repository you can run `npm test` before installing any dependencies. For the full offline test suite, TypeScript checks and package inventory, use the following commands. Only dependency installation needs registry access.
+For the full offline test suite, TypeScript checks and package inventory, use the following commands. Only dependency installation needs registry access.
 
 ```sh
 npm ci --ignore-scripts
@@ -72,7 +76,7 @@ npm run check
 npm pack --dry-run
 ```
 
-The tests use an in-memory HTTP transport. They send no requests to Seallar and require no credentials.
+The tests use synthetic HTTP responses and an offline transport helper. They send no requests to Seallar and require no credentials.
 
 ## License
 

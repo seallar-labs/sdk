@@ -1,4 +1,4 @@
-// Command seallar-pq-transport performs one enrolled PQ mTLS exchange for the JVM SDK.
+// Command seallar-pq-transport performs one enrolled PQ mTLS exchange for the Seallar SDKs.
 package main
 
 import (
@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"regexp"
 	"slices"
@@ -39,6 +40,20 @@ var (
 	readPath     = regexp.MustCompile(`^/v1/(signing-keys|signing-requests)/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 	activatePath = regexp.MustCompile(`^/v1/signing-keys/[A-Za-z0-9][A-Za-z0-9_-]{0,127}/activate$`)
 )
+
+// Optionally bind a private source interface for a fixed NAT egress.
+var sourceIPv4 string
+
+func sourceBinding(value string) (string, *net.TCPAddr, error) {
+	if value == "" {
+		return "tcp", nil, nil
+	}
+	addr, err := netip.ParseAddr(value)
+	if err != nil || !addr.Is4() || !addr.IsPrivate() || addr.String() != value {
+		return "", nil, errors.New("invalid reviewed private IPv4 source")
+	}
+	return "tcp4", &net.TCPAddr{IP: net.IP(addr.AsSlice())}, nil
+}
 
 type wireRequest struct {
 	Method  string            `json:"method"`
@@ -211,8 +226,12 @@ func exchange(dir, address string, serverPin, clientPin [sha256.Size]byte, input
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
 	defer cancel()
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 8 * time.Second}, Config: config}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
+	network, local, err := sourceBinding(sourceIPv4)
+	if err != nil {
+		return result, err
+	}
+	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 8 * time.Second, LocalAddr: local}, Config: config}
+	conn, err := dialer.DialContext(ctx, network, address)
 	if err != nil {
 		return result, err
 	}
