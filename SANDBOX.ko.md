@@ -1,6 +1,12 @@
 # 고객 샌드박스 서명
 
-[English](SANDBOX.md) · 시험 체인 31337에서 승인된 ERC-20 이체 한 건을 확인합니다. 새 Node.js·Rust 클라이언트는 로컬 시험을 마친 출시 후보입니다. 실제 연동은 담당자와 별도 시험 일정을 잡아 확인하세요. 아래 명령은 거래를 블록체인에 전송하지 않습니다.
+[English](SANDBOX.md) · 시험 체인 31337에서 승인된 ERC-20 이체 한 건에 서명하고 영수증을 확인합니다. 거래를 블록체인에 전송하지 않습니다.
+
+## 검증한 버전과 범위
+
+[커밋 `98fd0a4`](https://github.com/seallar-labs/sdk/commit/98fd0a47d982898abbc66006fed2d73e55681bcf)의 Node.js와 Rust CLI를 Linux AMD64 환경에서 각각 시험했습니다. 등록한 고정 IP에서 `api.seallar.com`으로 서로 다른 요청을 보냈습니다. 각 요청에서 SBX01이 한 번 서명했고, 별도로 조회한 영수증이 제출 응답 및 PostgreSQL 19 원장 기록과 일치했습니다.
+
+두 클라이언트는 샌드박스 출시 후보입니다. 각 앱의 고정 IP, 인증서와 승인 정책은 연동 전에 별도로 확인하세요.
 
 ## 접속과 설정
 
@@ -14,6 +20,7 @@ export SBX="$HOME/seallar-sandbox"
 mkdir -p "$SBX/bin" "$SBX/pq" "$SBX/state" "$SBX/run"
 chmod 700 "$SBX" "$SBX/bin" "$SBX/pq" "$SBX/state" "$SBX/run"
 git clone https://github.com/seallar-labs/sdk.git "$SBX/sdk"
+git -C "$SBX/sdk" checkout --detach 98fd0a47d982898abbc66006fed2d73e55681bcf
 git -C "$SBX/sdk" rev-parse HEAD
 ```
 

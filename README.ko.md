@@ -9,7 +9,7 @@
 | [Rust](./SANDBOX.ko.md) | 고객 샌드박스 서명용 `seallar-sdk`와 `seallar-sandbox` CLI를 제공합니다. |
 | [Kotlin/JVM](./jvm/README.ko.md) | `api.seallar.com`에 PQ mTLS로 연결하는 Kotlin·Java 클라이언트와 Spring Boot 예제를 제공합니다. [등록된 샌드박스에서 서명](./jvm/README.ko.md#등록된-샌드박스에서-서명하기)할 수 있습니다. ERC-20 참조 흐름은 격리된 SBX01 실장비 테넌트에서 검증했습니다. |
 
-[고객 샌드박스](./SANDBOX.ko.md)는 검토한 소스 묶음으로 시작하세요. 새 Node.js·Rust 클라이언트는 로컬 시험을 마친 출시 후보입니다. npm 시뮬레이터 0.1.1에는 서명 모듈이 없습니다.
+[고객 샌드박스](./SANDBOX.ko.md)는 검토한 소스 묶음으로 시작하세요. Node.js와 Rust는 각각 실제 SBX01 서명, 영수증 재조회, 원장 대사까지 검증한 샌드박스 출시 후보입니다. npm 시뮬레이터 0.1.1에는 서명 모듈이 없습니다.
 
 ## Node.js 공개 시뮬레이터
 

@@ -1,6 +1,12 @@
 # Enrolled sandbox signing
 
-[한국어](SANDBOX.ko.md) · Use this source bundle for one approved ERC-20 test transfer on chain 31337. The new Node.js and Rust clients are release candidates tested against local fixtures. Schedule a live test with Seallar before relying on either client. No command broadcasts to a blockchain.
+[한국어](SANDBOX.ko.md) · Sign one approved ERC-20 test transfer on chain 31337 and verify its receipt. No command broadcasts to a blockchain.
+
+## Tested revision and scope
+
+We tested the Node.js and Rust CLIs at [commit `98fd0a4`](https://github.com/seallar-labs/sdk/commit/98fd0a47d982898abbc66006fed2d73e55681bcf) on Linux AMD64. Each client submitted a distinct request to `api.seallar.com` from a registered static IP. SBX01 signed once per request. Each independently retrieved receipt matched the submission response and the PostgreSQL 19 ledger.
+
+Both clients are sandbox release candidates. Verify the static IP, certificate and approval policy for each application before integration.
 
 ## Connect an enrolled application
 
@@ -14,6 +20,7 @@ export SBX="$HOME/seallar-sandbox"
 mkdir -p "$SBX/bin" "$SBX/pq" "$SBX/state" "$SBX/run"
 chmod 700 "$SBX" "$SBX/bin" "$SBX/pq" "$SBX/state" "$SBX/run"
 git clone https://github.com/seallar-labs/sdk.git "$SBX/sdk"
+git -C "$SBX/sdk" checkout --detach 98fd0a47d982898abbc66006fed2d73e55681bcf
 git -C "$SBX/sdk" rev-parse HEAD
 ```
 

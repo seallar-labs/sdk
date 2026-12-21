@@ -9,7 +9,7 @@ Choose the SDK for your application and environment.
 | [Rust](./SANDBOX.md) | Enrolled sandbox signing via `seallar-sdk` and the `seallar-sandbox` CLI. |
 | [Kotlin/JVM](./jvm/README.md) | Kotlin and Java client for `api.seallar.com` with PQ mTLS, [enrolled sandbox signing](./jvm/README.md#enrolled-sandbox-signing), and a Spring Boot example. The reference ERC-20 flow was verified on an isolated SBX01 hardware tenant. |
 
-For the [enrolled customer sandbox](./SANDBOX.md), use the reviewed source bundle. The two new clients are release candidates tested offline. The npm simulator release 0.1.1 does not contain the signing entry point.
+For the [enrolled customer sandbox](./SANDBOX.md), use the reviewed source bundle. Both Node.js and Rust are sandbox release candidates. Each completed a hardware signing test on SBX01, a separate receipt lookup and ledger reconciliation. The npm simulator release 0.1.1 does not contain the signing entry point.
 
 ## Public simulator in Node.js
 
