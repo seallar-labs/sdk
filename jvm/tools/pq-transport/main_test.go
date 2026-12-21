@@ -89,6 +89,26 @@ func TestTransportRejectsDestinationOverride(t *testing.T) {
 	}
 }
 
+func TestCanonicalWalletStatusIsSandboxOnly(t *testing.T) {
+	path := "/v1/signing-requests/request-1?target=wallet"
+	headers := map[string]string{environmentHeader: "sandbox"}
+	status, err := request(wireRequest{Method: "GET", Path: path, Headers: headers})
+	if err != nil || status.URL.RequestURI() != path {
+		t.Fatalf("sandbox wallet status did not preserve its target: %v", err)
+	}
+	for _, input := range []wireRequest{
+		{Method: "GET", Path: path, Headers: map[string]string{environmentHeader: "production"}},
+		{Method: "POST", Path: path, Headers: headers},
+		{Method: "GET", Path: path + "&target=key", Headers: headers},
+		{Method: "GET", Path: "/v1/signing-requests/request-1?target=%77allet", Headers: headers},
+		{Method: "GET", Path: "/v1/signing-keys/key-1?target=wallet", Headers: headers},
+	} {
+		if _, err := request(input); err == nil {
+			t.Errorf("accepted a noncanonical wallet lookup: %s %s", input.Method, input.Path)
+		}
+	}
+}
+
 func TestTransportAcceptsFullSizeSDKSubmission(t *testing.T) {
 	signatures := make([]map[string]string, 8)
 	for i := range signatures {

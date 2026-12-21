@@ -1,6 +1,7 @@
 package com.seallar.sdk
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTimeout
@@ -85,6 +86,78 @@ class PqMtlsTransportTest {
         })
         val submission = json.readTree(Base64.getDecoder().decode(exchanges[1].path("body").asText()))
         assertEquals(intent.originalBase64, submission.path("intent").path("original").asText())
+    }
+
+    @Test
+    fun `quota response loss preserves the one wallet submission and reads the bound receipt`() {
+        val fixture = json.readTree(javaClass.getResourceAsStream("/withdrawal-example.json"))
+        val wallet = "quota-wallet"
+        val root = "2".repeat(64)
+        val request = json.createObjectNode().put("request_id", fixture.path("request_id").asText())
+            .put("business_id", "business-1").put("unsigned_transaction", fixture.path("original").asText())
+            .put("algorithm", "NONE_WITH_ECDSA").put("signature_type", "DER").put("policy_root", root)
+        request.putObject("quota_proof")
+        request.putObject("policy_proof")
+        val input = QuotaWalletIntent.of(wallet, json.writeValueAsBytes(request))
+        val helper = executable(
+            """
+            payload=${'$'}(/bin/cat)
+            printf '%s\n' "${'$'}payload" >> "${'$'}0.log"
+            case "${'$'}payload" in
+                *'"path":"/oauth/token"'*) exec /bin/cat "${'$'}0.token" ;;
+                *'"method":"POST"'*) exit 1 ;;
+                *) exec /bin/cat "${'$'}0.receipt" ;;
+            esac
+            """.trimIndent(),
+        )
+        Files.writeString(helper.resolveSibling("helper.token"), reply(
+            """{"access_token":"fixture-token","token_type":"Bearer","expires_in":300,"scope":"read sign"}""",
+            environment = "sandbox",
+        ))
+        val nativeReceipt = fixture.path("receipt").path("data").deepCopy<ObjectNode>()
+        nativeReceipt.remove(listOf("key_id", "status", "signature_format"))
+        nativeReceipt.put("format", "DER")
+        nativeReceipt.putObject("authorization").put("schema", "issuance-quota.v1").put("root", root)
+        val status = json.createObjectNode()
+        val operation = status.putObject("data").put("request_id", input.requestId).put("business_id", input.businessId)
+            .put("namespace", "sandbox-tenant").put("quota_managed", true).put("fingerprint", "3".repeat(64))
+            .put("status", "COMPLETED")
+        operation.set<ObjectNode>("request", request.deepCopy().put("wallet", wallet))
+        operation.set<ObjectNode>("result", nativeReceipt)
+        val receiptFile = helper.resolveSibling("helper.receipt")
+        Files.writeString(receiptFile, reply(status.toString(), environment = "sandbox"))
+
+        val client = client(helper, true)
+        val token = client.issueToken("fixture-client", "fixture-secret")
+        val uncertain = assertThrows(SubmissionUncertainException::class.java) { client.submitQuotaWallet(token, input) }
+        assertEquals(input.requestId, uncertain.requestId)
+        val result = client.quotaWalletStatus(token, input)
+        assertEquals("sandbox-tenant", result.namespace)
+        assertEquals("3".repeat(64), result.fingerprint)
+        assertEquals(SigningStatus.COMPLETED, result.status)
+        val verified = client.verifyCompletedQuotaWallet(input, result, fixture.path("registered_public_key_der").asText())
+        assertEquals(wallet, verified.walletId)
+        assertEquals("business-1", verified.businessId)
+        assertEquals(nativeReceipt.path("evm").path("transaction_hash").asText(), verified.transactionHash)
+        assertEquals("ca995805c6ae40dd0696a443349e860cf99ced3e123598aaa18f521b46eed1bc", verified.receiptBindingSha256)
+
+        val exchanges = Files.readAllLines(helper.resolveSibling("helper.log")).map { json.readTree(it) }
+        assertEquals(listOf("POST /oauth/token", "POST /v1/signing-requests",
+            "GET /v1/signing-requests/${input.requestId}?target=wallet"), exchanges.map {
+            "${it.path("method").asText()} ${it.path("path").asText()}"
+        })
+        val wireBody = Base64.getDecoder().decode(exchanges[1].path("body").asText())
+        assertEquals(input.requestBodySha256, sha256Hex(wireBody))
+        val submitted = json.readTree(wireBody)
+        assertEquals(wallet, submitted.path("target").path("id").asText())
+        assertEquals("wallet", submitted.path("target").path("kind").asText())
+        assertEquals(request, submitted.path("intent"))
+        assertThrows(IllegalArgumentException::class.java) { client(helper, false).quotaWalletStatus(token, input) }
+
+        operation.put("business_id", "unrelated")
+        Files.writeString(receiptFile, reply(status.toString(), environment = "sandbox"))
+        assertEquals("mismatched_quota_operation",
+            assertThrows(SeallarException::class.java) { client.quotaWalletStatus(token, input) }.code)
     }
 
     @Test

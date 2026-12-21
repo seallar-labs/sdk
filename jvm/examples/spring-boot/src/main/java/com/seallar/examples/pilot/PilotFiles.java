@@ -50,7 +50,7 @@ final class PilotFiles {
         return ApprovedWithdrawal.of(intent, approval.path("expires_at").longValue(), signatures);
     }
 
-    private static byte[] readBytes(Path path, int limit) throws IOException {
+    static byte[] readBytes(Path path, int limit) throws IOException {
         try (var input = Files.newInputStream(path)) {
             byte[] data = input.readNBytes(limit + 1);
             if (data.length > limit) {

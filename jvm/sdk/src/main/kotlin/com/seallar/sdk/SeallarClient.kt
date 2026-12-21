@@ -10,6 +10,7 @@ import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
+import java.nio.charset.StandardCharsets.US_ASCII
 import java.nio.charset.StandardCharsets.UTF_8
 import java.time.Clock
 import java.time.Duration
@@ -30,7 +31,7 @@ class SeallarClient private constructor(
         private const val ORIGIN = "https://api.seallar.com"
         private val compactJws = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
         private const val APPROVAL_PROTOCOL = "seallar-sandbox/application-approval/v1"
-        private val mapper = ObjectMapper(
+        internal val mapper = ObjectMapper(
             JsonFactory.builder()
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(
@@ -191,6 +192,67 @@ class SeallarClient private constructor(
         call(token, "GET", "/v1/signing-requests/" + intent.requestId, "read"),
         intent,
     )
+
+    /** Submit one enrolled sandbox quota request. Use quotaWalletStatus for its durable receipt. */
+    fun submitQuotaWallet(token: OAuthToken, intent: QuotaWalletIntent) {
+        require(environment == SigningEnvironment.SANDBOX) { "Sandbox PQ mTLS client required" }
+        val outgoing = authorizationRequest(token, "POST", "/v1/signing-requests", "sign", intent.requestPayload())
+        try {
+            quotaReceipt(accept(outgoing, expectedCodes = setOf(200)).data(), intent)
+        } catch (e: SeallarException) {
+            if (e.statusCode == 0 || e.statusCode >= 500 || e.statusCode in 200..399 ||
+                e.code in setOf("unknown_outcome", "in_flight", "conflict")) {
+                throw SubmissionUncertainException(intent.requestId, e.statusCode, e.code)
+            }
+            throw e
+        }
+    }
+
+    /** Read the same quota operation, including after a missing submit response. This is a GET only. */
+    fun quotaWalletStatus(token: OAuthToken, intent: QuotaWalletIntent): QuotaWalletStatus {
+        require(environment == SigningEnvironment.SANDBOX) { "Sandbox PQ mTLS client required" }
+        val data = call(token, "GET", "/v1/signing-requests/" + intent.requestId + "?target=wallet", "read").data()
+        val recorded = data.path("request")
+        checkResponse(data.text("request_id") == intent.requestId && data.text("business_id") == intent.businessId &&
+            data.path("quota_managed").takeIf { it.isBoolean }?.booleanValue() == true &&
+            recorded.text("wallet") == intent.walletId && recorded.text("request_id") == intent.requestId &&
+            recorded.text("business_id") == intent.businessId && recorded.text("policy_root") == intent.quotaRoot &&
+            recorded.text("unsigned_transaction") == intent.unsignedTransactionBase64, "mismatched_quota_operation")
+        val hash = data.text("fingerprint")
+        checkResponse(lowerSha256.matches(hash), "invalid_quota_fingerprint")
+        val status = SigningStatus.entries.find { it.name == data.text("status") }
+            ?: throw protocolError("invalid_signing_status")
+        val receipt = if (status == SigningStatus.COMPLETED) quotaReceipt(data.path("result"), intent) else null
+        return QuotaWalletStatus(intent.walletId, intent.requestId, intent.businessId, intent.quotaRoot,
+            data.text("namespace"), hash, status, receipt)
+    }
+
+    /** Verify a completed quota receipt with the separately trusted derived signing key. */
+    fun verifyCompletedQuotaWallet(
+        intent: QuotaWalletIntent, result: QuotaWalletStatus, trustedPublicKeyDerBase64: String,
+    ): VerifiedQuotaWallet {
+        checkResponse(environment == SigningEnvironment.SANDBOX && result.status == SigningStatus.COMPLETED &&
+            result.walletId == intent.walletId && result.requestId == intent.requestId &&
+            result.businessId == intent.businessId && result.quotaRoot == intent.quotaRoot, "unbound_quota_result")
+        val receipt = result.receipt ?: throw protocolError("missing_signing_receipt")
+        val verified = verifyErc20Transaction(intent.unsignedTransactionBase64, receipt, trustedPublicKeyDerBase64)
+        val binding = listOf(intent.requestId, intent.businessId, result.fingerprint, verified.transactionHash,
+            sha256Hex(Base64.getDecoder().decode(intent.unsignedTransactionBase64)),
+            sha256Hex(Base64.getDecoder().decode(trustedPublicKeyDerBase64)),
+            sha256Hex(receipt.signature.toByteArray(US_ASCII))).joinToString("\n")
+        return VerifiedQuotaWallet(intent.walletId, intent.requestId, intent.businessId, verified.nonce,
+            verified.sender, verified.transactionHash, verified.signedTransactionBase64, sha256Hex(binding.toByteArray(US_ASCII)))
+    }
+
+    private fun quotaReceipt(data: JsonNode, intent: QuotaWalletIntent): ReceiptData {
+        val authorization = data.path("authorization")
+        val evm = data.path("evm")
+        checkResponse(data.text("request_id") == intent.requestId && data.text("algorithm") == "NONE_WITH_ECDSA" &&
+            data.text("format") == "DER" && authorization.text("schema") == "issuance-quota.v1" &&
+            authorization.text("root") == intent.quotaRoot && evm.text("unsigned_transaction") == intent.unsignedTransactionBase64,
+            "invalid_quota_receipt")
+        return ReceiptData(data.text("signature"), "DER", data.text("public_key_der"), evm)
+    }
 
     /** Verify a completed receipt against the exact withdrawal and the trusted enrollment public key. */
     fun verifyCompleted(

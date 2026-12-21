@@ -53,6 +53,12 @@ val sandboxToken = sandboxClient.issueToken(sandboxClientId, sandboxClientSecret
 val sandboxKey = sandboxClient.readKey(sandboxToken, enrolledSandboxKeyId)
 ```
 
+### 누적 한도 적용 ERC-20 지갑
+
+샌드박스에서 누적 한도 지갑을 배정받으면 지갑 ID, 활성 `policy_proof`와 `quota_proof`, 검증된 파생 서명 공개키를 준비합니다. 요청 ID, 업무 ID, 활성 한도 루트와 서명 전 ERC-20 원문을 담아 `QuotaWalletIntent.of(walletId, intentJsonBytes)`로 구성하고, 제출 전에 원문과 nonce를 보관합니다.
+
+`submitQuotaWallet`을 한 번 호출하고 같은 인텐트로 `quotaWalletStatus`를 조회합니다. 응답 유실이나 `SubmissionUncertainException`이 발생해도 같은 ID를 조회하며 결과가 확정되기 전까지 nonce 예약을 유지합니다. `COMPLETED`는 `verifyCompletedQuotaWallet`에 등록된 파생 공개키를 제공해 영수증을 검증합니다. [Kotlin 예제](README.md#enrolled-erc-20-wallet-with-cumulative-limits)
+
 ## 같은 요청 ID로 결과 복구하기
 
 1. 요청 ID, 키 ID, 서명할 원본 트랜잭션 바이트와 예약한 EVM nonce를 영속 저장소에 기록합니다. 승인 챌린지를 발급하고 등록된 승인자의 서명을 모읍니다.

@@ -10,6 +10,7 @@ import java.util.ServiceLoader;
 import com.seallar.sdk.DpopProofProvider;
 import com.seallar.sdk.OAuthToken;
 import com.seallar.sdk.PqMtlsTransport;
+import com.seallar.sdk.QuotaWalletIntent;
 import com.seallar.sdk.SeallarClient;
 import com.seallar.sdk.SeallarException;
 import com.seallar.sdk.SigningResult;
@@ -30,6 +31,9 @@ public class WithdrawalPilotApplication {
               challenge REQUEST_ID KEY_ID ORIGINAL_FILE
               submit    REQUEST_ID KEY_ID ORIGINAL_FILE APPROVAL_FILE
               status    REQUEST_ID KEY_ID ORIGINAL_FILE
+              quota-prepare WALLET_ID INTENT_JSON
+              quota-submit  WALLET_ID INTENT_JSON
+              quota-status  WALLET_ID INTENT_JSON
             """;
 
     public static void main(String[] args) {
@@ -56,6 +60,9 @@ public class WithdrawalPilotApplication {
     private static int run(String[] args, Environment env) {
         String command = args[0];
         try {
+            if (command.startsWith("quota-")) {
+                return runQuota(args, env);
+            }
             var intent = WithdrawalIntent.of(args[1], args[2], PilotFiles.readText(Path.of(args[3]), 16_384));
             String trustedKey = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_PINNED_KEY_FILE"), 1_024);
             var approved = command.equals("submit") ? PilotFiles.readApproval(intent, Path.of(args[4])) : null;
@@ -112,6 +119,49 @@ public class WithdrawalPilotApplication {
         return 1;
     }
 
+    private static int runQuota(String[] args, Environment env) throws IOException {
+        var intent = QuotaWalletIntent.of(args[1], PilotFiles.readBytes(Path.of(args[2]), 512 * 1024));
+        System.out.printf("target=wallet%nwallet_id=%s%nrequest_id=%s%nbusiness_id=%s%nquota_root=%s%nrequest_body_sha256=%s%n",
+                intent.getWalletId(), intent.getRequestId(), intent.getBusinessId(),
+                intent.getQuotaRoot(), intent.getRequestBodySha256());
+        if (args[0].equals("quota-prepare")) {
+            return 0;
+        }
+        if (!"sandbox".equals(required(env, "SEALLAR_PILOT_ENVIRONMENT"))
+                || !intent.getRequestBodySha256().equals(required(env, "SEALLAR_PILOT_QUOTA_REQUEST_SHA256"))) {
+            throw new IllegalArgumentException("Expected the reviewed sandbox wallet request");
+        }
+        var client = configureClient(env, true);
+        String clientId = required(env, "SEALLAR_PILOT_CLIENT_ID");
+        String clientSecret = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_CLIENT_SECRET_FILE"), 1024);
+        boolean submit = args[0].equals("quota-submit");
+        var token = client.issueToken(clientId, clientSecret, submit ? "read sign" : "read");
+        if (submit) {
+            var journal = new SubmissionJournal(fileSetting(env, "SEALLAR_PILOT_STATE_DIR").resolve("quota-wallet"));
+            if (!journal.recordFirstAttempt(intent.getRequestId())) {
+                return unresolvedStatus();
+            }
+            try {
+                client.submitQuotaWallet(token, intent);
+            } catch (SubmissionUncertainException uncertain) {
+                return unresolvedStatus();
+            }
+        }
+        var result = client.quotaWalletStatus(token, intent);
+        System.out.printf("status=%s%nbank_fingerprint=%s%n", result.getStatus(), result.getFingerprint());
+        return switch (result.getStatus()) {
+            case COMPLETED -> {
+                String publicKey = PilotFiles.readText(fileSetting(env, "SEALLAR_PILOT_PINNED_KEY_FILE"), 1024);
+                var verified = client.verifyCompletedQuotaWallet(intent, result, publicKey);
+                System.out.printf("verified=true%ntransaction_hash=%s%nresult_identity_sha256=%s%n",
+                        verified.getTransactionHash(), verified.getReceiptBindingSha256());
+                yield 0;
+            }
+            case RESERVED, SUBMITTED, UNKNOWN -> 3;
+            case FAILED -> 1;
+        };
+    }
+
     private static SeallarClient configureClient(Environment env, boolean sandbox) {
         String auth = env.getProperty("SEALLAR_PILOT_AUTH", "dpop");
         if (sandbox && !auth.equals("pq-mtls")) {
@@ -136,6 +186,7 @@ public class WithdrawalPilotApplication {
             return false;
         }
         return switch (args[0]) {
+            case "quota-prepare", "quota-submit", "quota-status" -> args.length == 3;
             case "challenge", "status" -> args.length == 4;
             case "submit" -> args.length == 5;
             default -> false;

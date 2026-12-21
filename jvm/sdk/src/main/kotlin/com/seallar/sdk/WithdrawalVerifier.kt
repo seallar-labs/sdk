@@ -46,16 +46,28 @@ internal fun verifyWithdrawal(
         result.status == SigningStatus.COMPLETED && result.requestId == intent.requestId && result.keyId == intent.keyId,
         "unbound_signing_result",
     )
-    val receipt = result.receipt ?: throw protocolError("missing_signing_receipt")
+    val verified = verifyErc20Transaction(intent.originalBase64,
+        result.receipt ?: throw protocolError("missing_signing_receipt"), trustedPublicKeyDerBase64)
+    return VerifiedWithdrawal(intent.requestId, intent.keyId, verified.nonce, verified.sender,
+        verified.transactionHash, verified.signedTransactionBase64)
+}
+
+internal data class VerifiedErc20Transaction(
+    val nonce: BigInteger, val sender: String, val transactionHash: String, val signedTransactionBase64: String,
+)
+
+internal fun verifyErc20Transaction(
+    originalBase64: String, receipt: ReceiptData, trustedPublicKeyDerBase64: String,
+): VerifiedErc20Transaction {
     try {
         val pin = standardBase64(trustedPublicKeyDerBase64, 512, "public key pin")
         val returnedKey = responseBase64(receipt.publicKey, 512, "invalid_public_key")
         require(pin.contentEquals(returnedKey)) { "Public key does not match pin" }
         val expectedKey = decodeKey(pin)
-        val original = standardBase64(intent.originalBase64, 10924, "unsigned transaction")
+        val original = standardBase64(originalBase64, 10924, "unsigned transaction")
         val evm = receipt.evm
-        require(evm.text("unsigned_transaction") == intent.originalBase64)
-        require(evm.path("intent").text("raw") == intent.originalBase64)
+        require(evm.text("unsigned_transaction") == originalBase64)
+        require(evm.path("intent").text("raw") == originalBase64)
         val signedText = evm.text("signed_transaction")
         val signed = responseBase64(signedText, 11032, "invalid_signed_transaction")
         require(signed.size <= SIGNED_LIMIT)
@@ -78,7 +90,7 @@ internal fun verifyWithdrawal(
         val nonce = scalar(fields[1])
         val declaredNonce = evm.path("intent").path("nonce")
         require((declaredNonce.isTextual || declaredNonce.isIntegralNumber) && declaredNonce.asText() == nonce.toString())
-        return VerifiedWithdrawal(intent.requestId, intent.keyId, nonce, sender, hash, signedText)
+        return VerifiedErc20Transaction(nonce, sender, hash, signedText)
     } catch (_: Exception) {
         throw protocolError("receipt_verification_failed")
     } catch (_: StackOverflowError) {

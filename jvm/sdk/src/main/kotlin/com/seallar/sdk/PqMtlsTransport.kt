@@ -24,6 +24,7 @@ class PqMtlsTransport private constructor(
         // Allow room for Base64 and escaping the helper's bounded 64 KiB HTTP headers.
         private const val BRIDGE_REPLY_LIMIT = (RESPONSE_LIMIT + 2) / 3 * 4 + 400 * 1024
         private val sha256 = Regex("[0-9a-f]{64}")
+        private val walletStatusPath = Regex("/v1/signing-requests/[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
         private val tlsEvidence = mapOf(
             "version" to "TLS 1.3",
             "curve" to "X25519MLKEM768",
@@ -71,12 +72,16 @@ class PqMtlsTransport private constructor(
     @Throws(IOException::class, InterruptedException::class)
     override fun exchange(request: TransportRequest): TransportResponse {
         val uri = request.uri
-        require(uri.scheme == "https" && uri.rawAuthority == HOST && uri.rawQuery == null && uri.rawFragment == null) {
+        val walletStatus = request.method == "GET" && request.headers["X-Seallar-Environment"] == "sandbox" &&
+            uri.rawQuery == "target=wallet" && walletStatusPath.matches(uri.rawPath)
+        require(uri.scheme == "https" && uri.rawAuthority == HOST && (uri.rawQuery == null || walletStatus) &&
+            uri.rawFragment == null) {
             "PQ mTLS transport requires the canonical Seallar API target"
         }
         val deadline = System.nanoTime() + request.timeout.toNanos()
+        val path = if (walletStatus) uri.rawPath + "?target=wallet" else uri.rawPath
         val payload = mapper.writeValueAsBytes(
-            mapOf("method" to request.method, "path" to uri.rawPath, "headers" to request.headers, "body" to request.body),
+            mapOf("method" to request.method, "path" to path, "headers" to request.headers, "body" to request.body),
         )
         val process = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).apply {
             // Keep only the Windows loader settings. Credentials are sent through the process pipe.

@@ -1,9 +1,13 @@
 package com.seallar.sdk
 
+import com.fasterxml.jackson.databind.JsonNode
+import java.io.IOException
 import java.math.BigInteger
+import java.security.MessageDigest
 import java.time.Instant
 import java.util.Base64
 import java.util.Collections
+import java.util.HexFormat
 
 /** The exact unsigned EIP-1559 withdrawal as retained by the integrating application. */
 class WithdrawalIntent private constructor(
@@ -48,6 +52,76 @@ class ApprovedWithdrawal private constructor(
         }
     }
 }
+
+/** An ERC-20 transfer with the policy and quota proofs issued for its enrolled wallet. */
+class QuotaWalletIntent private constructor(
+    val walletId: String,
+    val requestId: String,
+    val businessId: String,
+    val unsignedTransactionBase64: String,
+    val quotaRoot: String,
+    private val fields: JsonNode,
+) {
+    /** SHA-256 of the exact JSON envelope that the SDK submits, available before dispatch. */
+    val requestBodySha256: String = sha256Hex(SeallarClient.mapper.writeValueAsBytes(requestPayload()))
+
+    internal fun requestPayload(): Map<String, Any> = mapOf(
+        "target" to mapOf("kind" to "wallet", "id" to walletId),
+        "action" to "sign", "intent" to fields,
+    )
+
+    companion object {
+        @JvmStatic
+        fun of(walletId: String, intentJson: ByteArray): QuotaWalletIntent {
+            validateId(walletId, "wallet ID")
+            require(intentJson.size in 1..512 * 1024) { "Invalid quota intent size" }
+            val fields = try {
+                SeallarClient.mapper.readTree(intentJson)
+            } catch (_: IOException) {
+                throw IllegalArgumentException("Expected one quota intent JSON object")
+            }
+            require(fields != null && fields.isObject) { "Expected one quota intent JSON object" }
+            val request = requiredIntentText(fields, "request_id")
+            val business = requiredIntentText(fields, "business_id")
+            val transaction = requiredIntentText(fields, "unsigned_transaction")
+            val root = requiredIntentText(fields, "policy_root")
+            validateId(request, "request ID")
+            validateId(business, "business ID")
+            validateWithdrawal(transaction)
+            require(lowerSha256.matches(root) && fields.path("policy_proof").isObject &&
+                fields.path("quota_proof").isObject && fields.path("algorithm").textValue() == "NONE_WITH_ECDSA" &&
+                fields.path("signature_type").textValue() == "DER") { "Invalid ERC-20 quota intent" }
+            return QuotaWalletIntent(walletId, request, business, transaction, root, fields)
+        }
+
+        private fun requiredIntentText(fields: JsonNode, field: String): String =
+            requireNotNull(fields.path(field).textValue()) { "Expected text for $field" }
+    }
+}
+
+/** Durable status for the exact enrolled wallet, request, and business ID. */
+class QuotaWalletStatus internal constructor(
+    val walletId: String,
+    val requestId: String,
+    val businessId: String,
+    val quotaRoot: String,
+    val namespace: String,
+    val fingerprint: String,
+    val status: SigningStatus,
+    internal val receipt: ReceiptData?,
+)
+
+/** Completed ERC-20 quota receipt checked against the original intent and the enrolled public key. */
+class VerifiedQuotaWallet internal constructor(
+    val walletId: String,
+    val requestId: String,
+    val businessId: String,
+    val nonce: BigInteger,
+    val sender: String,
+    val transactionHash: String,
+    val signedTransactionBase64: String,
+    val receiptBindingSha256: String,
+)
 
 internal enum class SigningEnvironment(val headerValue: String) {
     PRODUCTION("production"), SANDBOX("sandbox"),
@@ -125,6 +199,10 @@ class SubmissionUncertainException internal constructor(
 ) : SeallarException(statusCode, code, "Signing outcome requires status lookup for the original request ID")
 
 private val identifier = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+internal val lowerSha256 = Regex("[0-9a-f]{64}")
+
+internal fun sha256Hex(value: ByteArray): String =
+    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value))
 
 internal fun validateId(value: String, label: String) {
     require(identifier.matches(value)) { "Invalid $label" }

@@ -82,6 +82,22 @@ val sandboxToken = sandboxClient.issueToken(sandboxClientId, sandboxClientSecret
 val sandboxKey = sandboxClient.readKey(sandboxToken, enrolledSandboxKeyId)
 ```
 
+### Enrolled ERC-20 wallet with cumulative limits
+
+For a sandbox application assigned a quota-managed wallet, obtain the wallet ID, the current `policy_proof` and `quota_proof`, and the trusted derived signing public key through onboarding. Build the quota intent with the request ID, business ID, active quota root and unsigned ERC-20 transfer. Persist the original intent and nonce before submitting. Use the same `QuotaWalletIntent` for every status lookup.
+
+```kotlin
+val intent = QuotaWalletIntent.of(enrolledWalletId, quotaIntentJsonBytes)
+val token = sandboxClient.issueToken(sandboxClientId, sandboxClientSecret)
+sandboxClient.submitQuotaWallet(token, intent)
+val status = sandboxClient.quotaWalletStatus(token, intent)
+if (status.status == SigningStatus.COMPLETED) {
+    val receipt = sandboxClient.verifyCompletedQuotaWallet(intent, status, trustedDerivedPublicKeyDerBase64)
+}
+```
+
+If submission raises `SubmissionUncertainException`, use `quotaWalletStatus` on the original intent. Keep the nonce reserved while the result is unresolved. The SDK exposes the original request-body hash before dispatch and a receipt binding hash after successful receipt verification, for your operator's ledger reconciliation.
+
 ## Submit and recover by request ID
 
 1. Persist the request ID, signing key ID, exact unsigned transaction bytes and reserved EVM nonce. Request an approval challenge and collect signatures from the enrolled approvers.

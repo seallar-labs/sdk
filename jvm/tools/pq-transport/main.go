@@ -38,6 +38,7 @@ const (
 
 var (
 	readPath     = regexp.MustCompile(`^/v1/(signing-keys|signing-requests)/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+	walletStatus = regexp.MustCompile(`^/v1/signing-requests/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\?target=wallet$`)
 	activatePath = regexp.MustCompile(`^/v1/signing-keys/[A-Za-z0-9][A-Za-z0-9_-]{0,127}/activate$`)
 )
 
@@ -182,7 +183,8 @@ func connectionConfig(dir string, serverPin, clientPin [sha256.Size]byte) (*tls.
 }
 
 func request(input wireRequest) (*http.Request, error) {
-	allowed := input.Method == http.MethodGet && readPath.MatchString(input.Path) ||
+	walletLookup := input.Method == http.MethodGet && walletStatus.MatchString(input.Path)
+	allowed := input.Method == http.MethodGet && readPath.MatchString(input.Path) || walletLookup ||
 		input.Method == http.MethodPost && (activatePath.MatchString(input.Path) ||
 			input.Path == "/oauth/token" || input.Path == "/v1/approval-challenges" || input.Path == "/v1/signing-requests")
 	if !allowed || len(input.Body) > requestBodyLimit || input.Method == http.MethodGet && len(input.Body) != 0 {
@@ -208,7 +210,7 @@ func request(input wireRequest) (*http.Request, error) {
 		}
 		req.Header.Set(header, value)
 	}
-	if env := req.Header.Get(environmentHeader); env != "production" && env != "sandbox" {
+	if env := req.Header.Get(environmentHeader); env != "sandbox" && (env != "production" || walletLookup) {
 		return nil, errors.New("expected a registered signing environment")
 	}
 	return req, nil
