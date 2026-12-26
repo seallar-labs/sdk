@@ -19,10 +19,10 @@ See whether an action needs approval before creating a delegation. This sandbox 
 
 ## Preview a request
 
-Use Node.js 24 or later. For the npm release, install the scoped package in your project.
+Use Node.js 24 or later. npm version 0.1.1 targets the previous simulator. To try the updated endpoint, run this example from the root of this checkout after installing dependencies.
 
 ```sh
-npm install @seallar/sdk
+npm ci --ignore-scripts
 ```
 
 The example uses a spending budget of 100 DemoUSD with an automatic limit of 20. Amounts are in minor units. The proposed 75 DemoUSD purchase fits the budget but needs two approvals. A preview creates no delegation and performs no transaction.
@@ -49,7 +49,9 @@ The simulator returns `PENDING_APPROVAL 2`. Change `amount_minor` to `1500` to s
 
 ## Sandbox workflow
 
-The SDK sends requests to `https://seallar.com/v1`. Set `environment: 'sandbox'` explicitly. The SDK rejects production settings, custom base URLs, external credentials and redirects. Use only synthetic examples.
+Set `environment: 'sandbox'` explicitly. The simulator sends requests only to `https://api.seallar.com/v1`. If you previously set `SEALLAR_BASE_URL` for the old endpoint, unset it. The SDK rejects production settings, custom base URLs, external credentials and redirects. Use only synthetic examples.
+
+The SDK sends `X-Seallar-Environment: sandbox` and requires the same header on every response, including errors. If it is missing or mismatched, the SDK raises `environment_mismatch`. Check the original request before retrying an action.
 
 | Step | Method | Result |
 | --- | --- | --- |
