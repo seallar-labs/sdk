@@ -1,6 +1,6 @@
 {
   "name": "@seallar/sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Preview policies, simulate delegated actions and verify sandbox receipts with Seallar in Node.js.",
   "license": "Apache-2.0",
   "homepage": "https://seallar.com/docs/agents/",

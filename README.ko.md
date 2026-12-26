@@ -6,10 +6,10 @@
 
 ## 요청 미리보기
 
-브라우저 데모에서는 설치 없이 승인 기준을 바꿔볼 수 있습니다. npm에 배포된 버전을 프로젝트에서 사용할 때는 다음 명령으로 설치하세요.
+0.1.1 이하에서 업데이트할 때는 진행 중인 모의 작업을 마치고 결과가 불확실한 요청을 기존 위임에서 먼저 확인하세요. 새 주소에서 위임을 새로 생성합니다. 기존 토큰을 복사하거나 진행 중인 요청을 새 주소에 다시 보내지 마세요.
 
 ```sh
-npm install @seallar/sdk
+npm install @seallar/sdk@0.1.2
 ```
 
 아래 예제는 한도 100 DemoUSD, 자동 승인 기준 20 DemoUSD인 구매 위임을 가정합니다. 금액은 최소 화폐 단위로 입력합니다. 미리보기에서는 위임을 생성하거나 거래를 실행하지 않습니다.
@@ -42,7 +42,9 @@ console.log(result.status, result.required_approvals);
 
 ## 샌드박스 실행
 
-`createClient({ environment: 'sandbox' })`로 환경을 명시합니다. 요청은 `https://seallar.com/v1`로만 전송됩니다. 운영 환경, 다른 API 주소, 외부 인증 정보와 리다이렉트는 허용하지 않습니다. 예시 데이터만 사용하세요.
+`createClient({ environment: 'sandbox' })`로 환경을 명시합니다. 시뮬레이터는 `https://api.seallar.com/v1`로만 요청을 보냅니다. 이전 주소를 `SEALLAR_BASE_URL`에 설정했다면 해당 환경 변수를 해제하세요. 운영 환경, 다른 API 주소, 외부 인증 정보와 리다이렉트는 허용하지 않습니다. 예시 데이터만 사용하세요.
+
+SDK는 `X-Seallar-Environment: sandbox`를 보내고 오류를 포함한 모든 응답에서 같은 헤더를 확인합니다. 헤더가 없거나 값이 다르면 `environment_mismatch` 오류가 발생합니다. 원래 요청의 결과를 확인한 뒤 재시도 여부를 결정하세요.
 
 1. `client.createDelegation(policy)`로 임시 위임을 생성합니다. 반환된 소유자(`owner`)와 에이전트(`agent`) 권한을 분리해 관리하세요.
 2. `requestId()`로 새 ID를 만들어 보관한 뒤 `agent.propose({ ...draft, request_id: id })`로 요청합니다.

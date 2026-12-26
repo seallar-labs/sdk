@@ -1,8 +1,9 @@
 import {
-  createClient, requestId, verifyReceipt,
+  createClient, DEFAULT_URL, requestId, verifyReceipt,
   type Draft, type Policy, type Preview, type SandboxClient,
 } from '@seallar/sdk';
 
+const endpoint: 'https://api.seallar.com/v1' = DEFAULT_URL;
 const sandbox: SandboxClient = createClient({ environment: 'sandbox' });
 const policy = {
   domain: 'shopping', target: 'demo-sports-shop', action: 'purchase',

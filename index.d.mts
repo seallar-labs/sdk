@@ -50,7 +50,7 @@ export interface Agent extends Reader {
   execute(id: string): Promise<Execution>;
 }
 export interface Session { readonly grant: Grant; readonly owner: Owner; readonly agent: Agent }
-export const DEFAULT_URL: 'https://seallar.com/v1';
+export const DEFAULT_URL: 'https://api.seallar.com/v1';
 export interface SandboxClient {
   preview(policy: Policy, draft: Draft): Promise<Preview>;
   createDelegation(policy: Policy): Promise<Session>;
