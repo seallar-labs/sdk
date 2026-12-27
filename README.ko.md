@@ -2,14 +2,14 @@
 
 위임된 요청이 승인 기준에 맞는지 확인하고 샌드박스에서 승인과 실행을 체험합니다. 실제 서명이나 자산 전송은 일어나지 않습니다. Node.js 24 이상에서 동작하며 ESM과 TypeScript 타입을 제공합니다. 실행 시 추가 패키지가 필요하지 않습니다.
 
-[한국어 API 문서](https://seallar.com/ko/docs/agents/) · [브라우저에서 정책 체험](https://seallar.com/ko/demo/policy/) · [English](./README.md)
+[한국어 API 문서](https://docs.seallar.com/ko/agents/) · [브라우저에서 정책 체험](https://seallar.com/ko/demo/policy/) · [English](./README.md)
 
 ## 요청 미리보기
 
 0.1.1 이하에서 업데이트할 때는 진행 중인 모의 작업을 마치고 결과가 불확실한 요청을 기존 위임에서 먼저 확인하세요. 새 주소에서 위임을 새로 생성합니다. 기존 토큰을 복사하거나 진행 중인 요청을 새 주소에 다시 보내지 마세요.
 
 ```sh
-npm install @seallar/sdk@0.1.2
+npm install @seallar/sdk@0.1.3
 ```
 
 아래 예제는 한도 100 DemoUSD, 자동 승인 기준 20 DemoUSD인 구매 위임을 가정합니다. 금액은 최소 화폐 단위로 입력합니다. 미리보기에서는 위임을 생성하거나 거래를 실행하지 않습니다.

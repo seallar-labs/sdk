@@ -2,14 +2,14 @@
 
 See whether an action needs approval before creating a delegation. This sandbox client uses synthetic data and cannot sign or transfer assets. The SDK ships as ESM with TypeScript declarations and has no runtime dependencies.
 
-[한국어 안내](https://github.com/seallar-labs/sdk/blob/main/README.ko.md) · [API guide](https://seallar.com/docs/agents/) · [Try the policy demo](https://seallar.com/demo/policy/)
+[한국어 안내](https://github.com/seallar-labs/sdk/blob/main/README.ko.md) · [API guide](https://docs.seallar.com/agents/) · [Try the policy demo](https://seallar.com/demo/policy/)
 
 ## Preview a request
 
 Use Node.js 24 or later. To upgrade from 0.1.1 or earlier, finish pending simulations and reconcile uncertain requests on the original grant before upgrading. Start a new delegation on the new endpoint. Never copy grant tokens or replay a pending action across endpoints.
 
 ```sh
-npm install @seallar/sdk@0.1.2
+npm install @seallar/sdk@0.1.3
 ```
 
 The example uses a spending budget of 100 DemoUSD with an automatic limit of 20. Amounts are in minor units. The proposed 75 DemoUSD purchase fits the budget but needs two approvals. A preview creates no delegation and performs no transaction.
