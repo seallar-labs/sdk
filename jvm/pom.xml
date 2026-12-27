@@ -9,7 +9,7 @@
     <packaging>pom</packaging>
     <name>Seallar Kotlin/JVM SDK</name>
     <description>Kotlin and Java client for the Seallar tenant signing API.</description>
-    <url>https://seallar.com/docs/api/</url>
+    <url>https://docs.seallar.com/api/</url>
 
     <licenses>
         <license>

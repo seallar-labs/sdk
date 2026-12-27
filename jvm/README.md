@@ -4,7 +4,7 @@
 
 Use the Seallar Signing API from a JVM application. The SDK supports the tenant ERC-20 withdrawal pilot and requires Java 17 or newer. The tenant Signing API uses `https://api.seallar.com` for OAuth, approvals and signing. The gateway assigns the tenant from the enrolled sender credential.
 
-This repository contains the SDK and a [Java Spring Boot sample](examples/spring-boot/README.md). See the [Signing API guide](https://seallar.com/docs/api/) for request fields and tenant onboarding.
+This repository contains the SDK and a [Java Spring Boot sample](examples/spring-boot/README.md). See the [Signing API guide](https://docs.seallar.com/api/) for request fields and tenant onboarding.
 
 ## Install from this repository
 

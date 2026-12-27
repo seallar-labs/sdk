@@ -15,7 +15,7 @@
 
 위임된 요청이 승인 기준에 맞는지 확인하고 샌드박스에서 승인과 실행을 체험합니다. 실제 서명이나 자산 전송은 일어나지 않습니다. Node.js 24 이상에서 동작하며 ESM과 TypeScript 타입을 제공합니다.
 
-[한국어 API 문서](https://seallar.com/ko/docs/agents/) · [브라우저에서 정책 체험](https://seallar.com/ko/demo/policy/) · [English](./README.md)
+[한국어 API 문서](https://docs.seallar.com/ko/agents/) · [브라우저에서 정책 체험](https://seallar.com/ko/demo/policy/) · [English](./README.md)
 
 ## 요청 미리보기
 

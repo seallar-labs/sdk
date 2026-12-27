@@ -95,4 +95,4 @@ java -jar "$PILOT_APP" \
 
 On `COMPLETED`, the example verifies the recorded result against the original transaction and onboarding signing public key. It prints the verification status and transaction hash. Exit code `0` indicates a created challenge or verified result, `3` calls for reconciliation, `1` indicates an operation or verification error, and `2` indicates invalid arguments.
 
-[Seallar tenant Signing API](https://seallar.com/docs/api/)
+[Seallar tenant Signing API](https://docs.seallar.com/api/)

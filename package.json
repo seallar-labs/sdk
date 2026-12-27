@@ -3,7 +3,7 @@
   "version": "0.2.0-rc.1",
   "description": "Seallar policy simulator and enrolled sandbox signing with receipt verification for Node.js.",
   "license": "Apache-2.0",
-  "homepage": "https://seallar.com/docs/agents/",
+  "homepage": "https://docs.seallar.com/agents/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/seallar-labs/sdk.git"

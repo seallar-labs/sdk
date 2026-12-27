@@ -60,6 +60,6 @@ val sandboxKey = sandboxClient.readKey(sandboxToken, enrolledSandboxKeyId)
 3. `status`는 `read` 범위 토큰으로 `GET /v1/signing-requests/{request_id}`를 호출합니다. `RESERVED`, `SUBMITTED`, `UNKNOWN` 또는 일시적인 조회 결과 없음 상태에서는 같은 ID로 조회를 이어갑니다. 결과가 확정될 때까지 원래 nonce를 예약 상태로 두고, 추가 서명 POST와 새 ID 발급을 보류합니다. 미확정 상태가 지속되면 테넌트 운영자에게 원장 대사를 요청합니다.
 4. `COMPLETED`이면 `verifyCompleted`로 원본 거래와 신뢰하는 자산 서명 공개키에 대해 결과를 검증합니다. 브로드캐스트와 확인 추적은 호출 앱이 담당합니다.
 
-[Java Spring Boot 예제](examples/spring-boot/README.md) · [Signing API 문서](https://seallar.com/ko/docs/api/)
+[Java Spring Boot 예제](examples/spring-boot/README.md) · [Signing API 문서](https://docs.seallar.com/ko/api/)
 
 SDK와 예제에는 [Apache License 2.0](LICENSE)이 적용됩니다.

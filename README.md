@@ -15,7 +15,7 @@ For the [enrolled customer sandbox](./SANDBOX.md), use the reviewed source bundl
 
 See whether an action needs approval before creating a delegation. This sandbox client uses synthetic data and cannot sign or transfer assets. The simulator entry point ships as ESM with TypeScript declarations.
 
-[한국어 안내](https://github.com/seallar-labs/sdk/blob/main/README.ko.md) · [API guide](https://seallar.com/docs/agents/) · [Try the policy demo](https://seallar.com/demo/policy/)
+[한국어 안내](https://github.com/seallar-labs/sdk/blob/main/README.ko.md) · [API guide](https://docs.seallar.com/agents/) · [Try the policy demo](https://seallar.com/demo/policy/)
 
 ## Preview a request
 
